@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	awsr53types "github.com/aws/aws-sdk-go-v2/service/route53/types"
 	"github.com/crazy-max/ddns-route53/v2/internal/config"
 	"github.com/crazy-max/ddns-route53/v2/internal/model"
 	"github.com/crazy-max/ddns-route53/v2/pkg/route53"
@@ -70,7 +71,6 @@ func TestNewRejectsIncompleteCredentials(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := New(t.Context(), model.Meta{}, &config.Config{
 				Credentials: &tc.credentials,
-				Route53:     &config.Route53{HostedZoneID: "ZTEST"},
 			})
 			require.ErrorContains(t, err, tc.wantErr)
 		})
@@ -128,12 +128,12 @@ func TestRunLogsEachWANProviderFailure(t *testing.T) {
 				// Prevent Route53 requests after a successful WAN lookup.
 				ctx, cancel := context.WithCancelCause(context.Background())
 				t.Cleanup(func() { cancel(nil) })
-				ddns.r53, err = route53.New(ctx, "test", "test", "test", 0, 0)
+				ddns.r53, err = route53.New(ctx, "test", "test", 0, 0)
 				require.NoError(t, err)
 				cancel(nil)
 			}
-			ddns.cfg.Route53.HandleIPv4 = new(tc.ipv4)
-			ddns.cfg.Route53.HandleIPv6 = new(tc.ipv6)
+			ddns.ipv4 = tc.ipv4
+			ddns.ipv6 = tc.ipv6
 			ddns.wip = wanip.New(
 				wanip.WithIPv4Providers(providers),
 				wanip.WithIPv6Providers(providers),
@@ -241,14 +241,14 @@ func TestRunCreatesMissingAAAAWhenIPv4LookupFails(t *testing.T) {
 	cfg := &config.Config{
 		Cli:         config.Cli{MaxRetries: 1},
 		Credentials: &config.Credentials{AccessKeyID: "test", SecretAccessKey: "test"},
-		Route53: &config.Route53{
-			HostedZoneID: "ZTEST",
-			HandleIPv4:   new(true),
-			HandleIPv6:   new(true),
-			RecordsSet: config.RecordsSet{
-				{Name: "v4.example.org.", Type: "A", TTL: 60},
-				{Name: "current.example.org.", Type: "AAAA", TTL: 60},
-				{Name: "new.example.org.", Type: "AAAA", TTL: 300},
+		HostedZones: []config.HostedZone{
+			{
+				HostedZoneID: "ZTEST",
+				RecordsSet: config.RecordsSet{
+					{Name: "v4.example.org.", Type: "A", TTL: 60},
+					{Name: "current.example.org.", Type: "AAAA", TTL: 60},
+					{Name: "new.example.org.", Type: "AAAA", TTL: 300},
+				},
 			},
 		},
 		WanIP: &config.WanIP{Providers: &config.WanIPProviders{
@@ -281,7 +281,6 @@ func TestStartRejectsInvalidScheduleBeforeLookup(t *testing.T) {
 	defer provider.Close()
 
 	updater := testApp("invalid")
-	updater.cfg.Route53.HandleIPv4 = new(true)
 	updater.wip = wanip.New(wanip.WithIPv4Providers([]string{provider.URL}))
 	require.ErrorContains(t, updater.Start(t.Context()), "invalid schedule")
 }
@@ -311,7 +310,6 @@ func TestStartWaitsForContextCancellation(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		updater := testApp("* * * * *")
-		updater.cfg.Route53.HandleIPv4 = new(true)
 		updater.wip = wanip.New(wanip.WithIPv4Providers([]string{":unavailable"}))
 		done <- updater.Start(ctx)
 	}()
@@ -332,16 +330,48 @@ func TestStartWaitsForContextCancellation(t *testing.T) {
 	}
 }
 
+func TestConfigIpFamilies(t *testing.T) {
+	t.Parallel()
+
+	hz := func(id string, types ...awsr53types.RRType) config.HostedZone {
+		rs := make(config.RecordsSet, len(types))
+		for i, typ := range types {
+			rs[i] = config.RecordSet{Name: "ddns.example.com.", Type: typ, TTL: 300}
+		}
+		return config.HostedZone{HostedZoneID: id, RecordsSet: rs}
+	}
+
+	testCases := []struct {
+		name        string
+		hostedZones []config.HostedZone
+		ipv4, ipv6  bool
+	}{
+		{"A only", []config.HostedZone{hz("Z1", awsr53types.RRTypeA)}, true, false},
+		{"AAAA only", []config.HostedZone{hz("Z1", awsr53types.RRTypeAaaa)}, false, true},
+		{"both in one zone", []config.HostedZone{hz("Z1", awsr53types.RRTypeA, awsr53types.RRTypeAaaa)}, true, true},
+		{"families across zones", []config.HostedZone{
+			hz("Z1", awsr53types.RRTypeA),
+			hz("Z2", awsr53types.RRTypeAaaa),
+		}, true, true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ipv4, ipv6 := configIpFamilies(&config.Config{HostedZones: tc.hostedZones})
+			require.Equal(t, tc.ipv4, ipv4)
+			require.Equal(t, tc.ipv6, ipv6)
+		})
+	}
+}
+
 func testApp(schedule string) *DDNSRoute53 {
 	return &DDNSRoute53{
 		cfg: &config.Config{
 			Cli: config.Cli{
 				Schedule: schedule,
 			},
-			Route53: &config.Route53{
-				HandleIPv4: new(false),
-				HandleIPv6: new(false),
-			},
+			HostedZones: []config.HostedZone{{HostedZoneID: "ZTEST"}},
 		},
 		cron: cron.New(cron.WithParser(cron.NewParser(
 			cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor),

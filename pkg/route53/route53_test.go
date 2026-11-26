@@ -38,7 +38,6 @@ func newTestClient(t *testing.T, httpClient httpClientFunc) *Client {
 		}, func(o *awsr53.Options) {
 			o.BaseEndpoint = aws.String("https://route53.test")
 		}),
-		hostedZoneID: "ZTEST123",
 	}
 }
 
@@ -65,13 +64,13 @@ func TestCredentialSource(t *testing.T) {
 	t.Setenv("AWS_ACCESS_KEY_ID", "ambient-id")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "ambient-secret")
 
-	client, err := New(t.Context(), "", "", "ZTEST", 0, 0)
+	client, err := New(t.Context(), "", "", 0, 0)
 	require.NoError(t, err)
 	creds, err := client.client.Options().Credentials.Retrieve(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, "ambient-id", creds.AccessKeyID)
 
-	client, err = New(t.Context(), "configured-id", "configured-secret", "ZTEST", 0, 0)
+	client, err = New(t.Context(), "configured-id", "configured-secret", 0, 0)
 	require.NoError(t, err)
 	creds, err = client.client.Options().Credentials.Retrieve(t.Context())
 	require.NoError(t, err)
@@ -108,7 +107,7 @@ func TestMaxRetries(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			client, err := New(t.Context(), "test", "test", "ZTEST", tc.retries, time.Millisecond)
+			client, err := New(t.Context(), "test", "test", tc.retries, time.Millisecond)
 			require.NoError(t, err)
 			attempts := 0
 			_, err = client.client.ListResourceRecordSets(t.Context(), &awsr53.ListResourceRecordSetsInput{
@@ -128,7 +127,7 @@ func TestMaxRetries(t *testing.T) {
 
 func TestInvalidMaxRetries(t *testing.T) {
 	for _, retries := range []int{-1, math.MaxInt} {
-		_, err := New(t.Context(), "test", "test", "ZTEST", retries, time.Millisecond)
+		_, err := New(t.Context(), "test", "test", retries, time.Millisecond)
 		require.ErrorContains(t, err, "max retries")
 	}
 }
@@ -194,7 +193,7 @@ func TestListRecordsPaginates(t *testing.T) {
 		}
 	})
 
-	records, err := client.ListRecords()
+	records, err := client.ListRecords("ZTEST123")
 	require.NoError(t, err)
 	require.Len(t, records, 2)
 	assert.Equal(t, "ipv4.example.com.", aws.ToString(records[0].Name))
@@ -221,7 +220,7 @@ func TestListRecordsWrapsFetchErrors(t *testing.T) {
 </ErrorResponse>`), nil
 	})
 
-	records, err := client.ListRecords()
+	records, err := client.ListRecords("123")
 	require.Nil(t, records)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to fetch records")
@@ -263,7 +262,7 @@ func TestUpdateSendsHostedZoneAndChangeBatch(t *testing.T) {
 				},
 			},
 		},
-	}, "updated from test")
+	}, "ZTEST123", "updated from test")
 	require.NoError(t, err)
 	require.NotNil(t, resp)
 	require.NotNil(t, resp.ChangeInfo)

@@ -91,9 +91,9 @@ func TestOneShotExitStatus(t *testing.T) {
 			defer srv.Close()
 			t.Setenv("AWS_ENDPOINT_URL_ROUTE_53", srv.URL)
 			path := filepath.Join(t.TempDir(), "config.yml")
-			cfg := fmt.Sprintf(`route53:
-  hostedZoneID: ZTEST
-  recordsSet: [{name: home.example.org., type: A, ttl: 60}]
+			cfg := fmt.Sprintf(`hostedZones:
+  - hostedZoneID: ZTEST
+    recordsSet: [{name: home.example.org., type: A, ttl: 60}]
 wanip:
   providers: {ipv4: ["%s/first", "%s/wan"]}
 `, srv.URL, srv.URL)
@@ -163,18 +163,18 @@ func testUpdateRecords(t *testing.T, run func(string)) {
 	}))
 	defer wan.Close()
 
-	configFile := fmt.Sprintf(`route53:
-  hostedZoneID: %s
-  recordsSet:
-    - name: current.example.org.
-      type: A
-      ttl: 300
-    - name: stale.example.org.
-      type: A
-      ttl: 300
-    - name: new.example.org.
-      type: A
-      ttl: 600
+	configFile := fmt.Sprintf(`hostedZones:
+  - hostedZoneID: %s
+    recordsSet:
+      - name: current.example.org.
+        type: A
+        ttl: 300
+      - name: stale.example.org.
+        type: A
+        ttl: 300
+      - name: new.example.org.
+        type: A
+        ttl: 600
 wanip:
   providers:
     ipv4: ["%s"]
