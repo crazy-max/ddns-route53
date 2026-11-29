@@ -284,3 +284,60 @@ func TestRecordIPReturnsMatchingAddress(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, ip)
 }
+
+func TestRecordIPNameSpelling(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		configured string
+		listed     string
+		match      bool
+	}{
+		{
+			name:       "mixed case without final dot",
+			configured: "HOME.Example.COM",
+			listed:     "home.example.com.",
+			match:      true,
+		},
+		{
+			name:       "wildcard",
+			configured: "*.Example.com.",
+			listed:     "\\052.example.com.",
+			match:      true,
+		},
+		{
+			name:       "literal dot inside label",
+			configured: "A\\056B.example.com.",
+			listed:     "a\\056b.example.com.",
+			match:      true,
+		},
+		{
+			name:       "distinct labels",
+			configured: "a.b.example.com.",
+			listed:     "a\\056b.example.com.",
+		},
+		{
+			name:       "wildcard does not match concrete host",
+			configured: "www.example.com.",
+			listed:     "\\052.example.com.",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			records := []awsr53types.ResourceRecordSet{{
+				Name: aws.String(tc.listed),
+				Type: awsr53types.RRTypeA,
+				ResourceRecords: []awsr53types.ResourceRecord{
+					{Value: aws.String("203.0.113.42")},
+				},
+			}}
+			ip, err := (&Client{}).RecordIP(records, &tc.configured, awsr53types.RRTypeA)
+			require.NoError(t, err)
+			if tc.match {
+				require.True(t, net.ParseIP("203.0.113.42").Equal(ip))
+			} else {
+				require.Nil(t, ip)
+			}
+		})
+	}
+}
