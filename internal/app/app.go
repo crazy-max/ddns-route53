@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	stderrors "errors"
 	"fmt"
 	"net"
 	"sync/atomic"
@@ -83,15 +84,14 @@ func New(ctx context.Context, meta model.Meta, cfg *config.Config) (*DDNSRoute53
 func (c *DDNSRoute53) Start(ctx context.Context) error {
 	var err error
 
-	c.Run()
-
 	if c.cfg.Cli.Schedule == "" {
-		return nil
+		return c.update()
 	}
 
+	c.Run()
 	c.jobID, err = c.cron.AddJob(c.cfg.Cli.Schedule, c)
 	if err != nil {
-		return err
+		return errors.Wrap(err, "invalid schedule")
 	}
 	log.Info().Msgf("Cron initialized with schedule %s", c.cfg.Cli.Schedule)
 
@@ -105,13 +105,18 @@ func (c *DDNSRoute53) Start(ctx context.Context) error {
 	return nil
 }
 
-// Run runs ddns-route53 process
+// Run performs a scheduled update. Failures are logged by update.
 func (c *DDNSRoute53) Run() {
+	_ = c.update()
+}
+
+func (c *DDNSRoute53) update() error {
 	var wanIPv4, wanIPv6 net.IP
+	var runErr error
 
 	if !c.locker.CompareAndSwap(false, true) {
 		log.Warn().Msg("Already running")
-		return
+		return errors.New("update already running")
 	}
 	defer c.locker.Store(false)
 	if c.jobID > 0 {
@@ -127,6 +132,8 @@ func (c *DDNSRoute53) Run() {
 		if wanIPv4 != nil {
 			wanLogger = log.Debug
 			log.Info().Msgf("Current WAN IPv4: %s", wanIPv4)
+		} else {
+			runErr = errors.Wrap(wanErr, "cannot retrieve WAN IPv4 address")
 		}
 		var lookupErr *wanip.ProviderError
 		if errors.As(wanErr, &lookupErr) {
@@ -145,6 +152,8 @@ func (c *DDNSRoute53) Run() {
 		if wanIPv6 != nil {
 			wanLogger = log.Debug
 			log.Info().Msgf("Current WAN IPv6: %s", wanIPv6)
+		} else {
+			runErr = stderrors.Join(runErr, errors.Wrap(wanErr, "cannot retrieve WAN IPv6 address"))
 		}
 		var lookupErr *wanip.ProviderError
 		if errors.As(wanErr, &lookupErr) {
@@ -157,12 +166,13 @@ func (c *DDNSRoute53) Run() {
 	}
 
 	if wanIPv4 == nil && wanIPv6 == nil {
-		return
+		return runErr
 	}
 
 	records, err := c.r53.ListRecords()
 	if err != nil {
 		log.Warn().Err(err).Msg("Cannot list records")
+		runErr = stderrors.Join(runErr, errors.Wrap(err, "cannot list records"))
 	}
 
 	var r53Changes []awsr53types.Change
@@ -202,7 +212,7 @@ func (c *DDNSRoute53) Run() {
 
 	if len(r53Changes) == 0 {
 		log.Warn().Msgf("No Route53 record set to update. Skipping...")
-		return
+		return runErr
 	}
 
 	resp, err := c.r53.Update(r53Changes, fmt.Sprintf("Updated by %s %s at %s",
@@ -212,8 +222,9 @@ func (c *DDNSRoute53) Run() {
 	))
 	if err != nil {
 		log.Error().Err(err).Msg("Cannot update records set")
-		return
+		return stderrors.Join(runErr, errors.Wrap(err, "cannot update record sets"))
 	}
 
 	log.Info().Interface("changes", resp).Msgf("%d record(s) set updated", len(r53Changes))
+	return runErr
 }

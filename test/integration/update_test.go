@@ -31,6 +31,76 @@ func TestUpdateRecordsCLI(t *testing.T) {
 	})
 }
 
+func TestOneShotExitStatus(t *testing.T) {
+	const current = `<ListResourceRecordSetsResponse><IsTruncated>false</IsTruncated>
+		<ResourceRecordSets><ResourceRecordSet><Name>home.example.org.</Name><Type>A</Type>
+		<ResourceRecords><ResourceRecord><Value>192.0.2.42</Value></ResourceRecord></ResourceRecords>
+		</ResourceRecordSet></ResourceRecordSets></ListResourceRecordSetsResponse>`
+	for _, tc := range []struct {
+		name      string
+		wanIP     string
+		denyList  bool
+		wantError string
+	}{
+		{
+			name:  "already current after provider fallback",
+			wanIP: "192.0.2.42",
+		},
+		{
+			name:      "no usable provider",
+			wantError: "cannot retrieve WAN IPv4 address",
+		},
+		{
+			name:      "listing denied",
+			wanIP:     "192.0.2.42",
+			denyList:  true,
+			wantError: "cannot list records",
+		},
+		{
+			name:      "update denied",
+			wanIP:     "192.0.2.43",
+			wantError: "cannot update record sets",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/first":
+					http.NotFound(w, r)
+				case r.URL.Path == "/wan":
+					fmt.Fprint(w, tc.wanIP)
+				case r.Method == http.MethodGet && !tc.denyList:
+					fmt.Fprint(w, current)
+				case r.Method == http.MethodPost && tc.denyList:
+					fmt.Fprint(w, `<ChangeResourceRecordSetsResponse/>`)
+				default:
+					http.Error(w, `<ErrorResponse><Error><Code>AccessDenied</Code></Error></ErrorResponse>`, http.StatusForbidden)
+				}
+			}))
+			defer srv.Close()
+			t.Setenv("AWS_ENDPOINT_URL_ROUTE_53", srv.URL)
+			path := filepath.Join(t.TempDir(), "config.yml")
+			cfg := fmt.Sprintf(`route53:
+  hostedZoneID: ZTEST
+  recordsSet: [{name: home.example.org., type: A, ttl: 60}]
+wanip:
+  providers: {ipv4: ["%s/first", "%s/wan"]}
+`, srv.URL, srv.URL)
+			require.NoError(t, os.WriteFile(path, []byte(cfg), 0o600))
+			cmd := exec.CommandContext(t.Context(), "ddns-route53", "--config", path, "--max-retries", "1")
+			output, err := cmd.CombinedOutput()
+			if tc.wantError == "" {
+				require.NoError(t, err, "%s", output)
+				return
+			}
+			var exitErr *exec.ExitError
+			require.ErrorAs(t, err, &exitErr, "%s", output)
+			require.Equal(t, 1, exitErr.ExitCode())
+			require.Contains(t, string(output), tc.wantError)
+		})
+	}
+}
+
 func TestUpdateRecordsApp(t *testing.T) {
 	testUpdateRecords(t, func(path string) {
 		cfg, err := appconfig.Load(appconfig.Cli{Cfgfile: path, MaxRetries: 1})

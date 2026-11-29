@@ -52,4 +52,8 @@ The following environment variables can be used instead:
 | `LOG_NOCOLOR`       | `false` | Disables the colorized output                                                                                   |
 
 !!! warning
-    If schedule is not set, the app will run once and then exit.
+    Without a schedule, the app runs once. It exits with status 0 when the
+    records are updated or already current. A failed lookup for a configured
+    address family, a failed record listing, or a failed update produces a
+    nonzero exit status. Records for an available family can still be updated
+    when lookup fails for the other family.
