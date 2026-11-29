@@ -21,5 +21,5 @@ func TestRunRejectsMalformedConfig(t *testing.T) {
 		zerolog.SetGlobalLevel(level)
 	})
 	os.Args = []string{"ddns-route53", "--config", path, "--log-json", "--log-level", "error"}
-	require.ErrorContains(t, run(), "cannot load configuration: Failed to decode configuration from file")
+	require.ErrorContains(t, run(), "cannot load configuration: failed to decode configuration from file")
 }

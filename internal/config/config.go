@@ -25,16 +25,20 @@ func Load(cli Cli) (*Config, error) {
 		Cli: cli,
 	}
 
-	fileLoader := gonfig.NewFileLoader(gonfig.FileLoaderConfig{
-		Filename: cli.Cfgfile,
-		Finder: gonfig.Finder{
+	fileConfig := gonfig.FileLoaderConfig{Filename: cli.Cfgfile}
+	if cli.Cfgfile == "" {
+		fileConfig.Finder = gonfig.Finder{
 			BasePaths:  []string{"/etc/ddns-route53/ddns-route53", "$XDG_CONFIG_HOME/ddns-route53", "$HOME/.config/ddns-route53", "./ddns-route53"},
 			Extensions: []string{"yaml", "yml"},
-		},
-	})
+		}
+	}
+	fileLoader := gonfig.NewFileLoader(fileConfig)
 	if found, err := fileLoader.Load(&cfg); err != nil {
-		return nil, errors.Wrap(err, "Failed to decode configuration from file")
+		return nil, errors.Wrap(err, "failed to decode configuration from file")
 	} else if !found {
+		if cli.Cfgfile != "" {
+			return nil, errors.Errorf("configuration file not found: %s", cli.Cfgfile)
+		}
 		log.Debug().Msg("No configuration file found")
 	} else {
 		log.Info().Msgf("Configuration loaded from file: %s", fileLoader.GetFilename())

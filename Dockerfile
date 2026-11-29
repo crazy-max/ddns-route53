@@ -116,4 +116,3 @@ RUN apk --update --no-cache add ca-certificates openssl shadow \
 COPY --from=build /usr/bin/ddns-route53 /usr/local/bin/ddns-route53
 USER ddns-route53
 ENTRYPOINT [ "ddns-route53" ]
-CMD [ "--config", "/ddns-route53.yml" ]
