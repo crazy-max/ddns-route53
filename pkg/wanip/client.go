@@ -168,7 +168,10 @@ func (c *Client) httpClient(wantIPv6 bool) (*http.Client, error) {
 		return nil, err
 	}
 	rc.HTTPClient.Transport = t
-	return rc.StandardClient(), nil
+	// Bound the entire provider request, including retries and reading the body.
+	httpc := rc.StandardClient()
+	httpc.Timeout = 30 * time.Second
+	return httpc, nil
 }
 
 func (c *Client) transport(base http.RoundTripper, wantIPv6 bool) (*http.Transport, error) {

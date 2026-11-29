@@ -173,6 +173,51 @@ func TestIPv4ReportsWrongFamilyBeforeFallback(t *testing.T) {
 	require.ErrorIs(t, err, failures.Failures[0].Err)
 }
 
+func TestProviderTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		flushHeaders bool
+	}{
+		{
+			name: "waiting for headers",
+		},
+		{
+			name:         "reading body",
+			flushHeaders: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/next" {
+					_, _ = io.WriteString(w, "192.0.2.1")
+					return
+				}
+				if tc.flushHeaders {
+					w.WriteHeader(http.StatusOK)
+					w.(http.Flusher).Flush()
+				}
+				<-r.Context().Done()
+			}))
+			defer srv.Close()
+
+			c := New(WithContext(t.Context()), WithMaxRetries(3))
+			httpc, err := c.httpClient(false)
+			require.NoError(t, err)
+			require.Equal(t, 30*time.Second, httpc.Timeout)
+			httpc.Timeout = 250 * time.Millisecond
+
+			_, err = c.getIP(httpc, provider{URL: srv.URL, Parse: parsePlainTextIP})
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+			httpc.Timeout = 30 * time.Second
+			ip, err := c.getIP(httpc, provider{URL: srv.URL + "/next", Parse: parsePlainTextIP})
+			require.NoError(t, err)
+			require.Equal(t, "192.0.2.1", ip.String())
+		})
+	}
+}
+
 func TestLookupHonorsContextCancellation(t *testing.T) {
 	t.Parallel()
 

@@ -7,6 +7,9 @@ Optional WAN IP lookup providers.
 If configured, the custom providers replace the built-in defaults for the corresponding address family.
 Each endpoint must return a plain text IP address in the response body.
 
+Each provider has a 30-second timeout, including retries and reading the
+response body. If it times out, lookup continues with the next provider.
+
 !!! example "Config file"
     ```yaml
     wanip:
