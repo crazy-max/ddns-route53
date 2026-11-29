@@ -1,0 +1,34 @@
+name: ddns-route53-test
+
+services:
+  kumo:
+    image: ghcr.io/sivchari/kumo:0.33.1
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:4566/2013-04-01/hostedzone"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+
+  tests:
+    build:
+      context: ..
+      target: test-integration
+    depends_on:
+      kumo:
+        condition: service_healthy
+    environment:
+      TEST_RUN: ${TEST_RUN:-.}
+      AWS_ENDPOINT_URL: http://kumo:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    volumes:
+      - ../bin/coverage/integration:/coverage
+      - go-cache:/root/.cache/go-build
+
+volumes:
+  go-cache:
+
+networks:
+  default:
+    internal: true

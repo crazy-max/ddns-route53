@@ -26,6 +26,17 @@ RUN --mount=target=. <<EOT
   echo "$version" | tee /tmp/.version
 EOT
 
+FROM base AS build
+ARG TARGETPLATFORM
+RUN --mount=type=bind,target=. \
+    --mount=type=bind,from=version,source=/tmp/.version,target=/tmp/.version \
+    --mount=type=cache,target=/root/.cache \
+    --mount=type=cache,target=/go/pkg/mod <<EOT
+  set -ex
+  xx-go build -trimpath -ldflags "-s -w -X main.version=$(cat /tmp/.version)" -o /usr/bin/ddns-route53 ./cmd
+  xx-verify --static /usr/bin/ddns-route53
+EOT
+
 FROM base AS test
 ENV CGO_ENABLED=1
 RUN apk add --no-cache gcc linux-headers musl-dev
@@ -40,16 +51,12 @@ EOT
 FROM scratch AS test-coverage
 COPY --from=test /tmp/coverage.txt /coverage.txt
 
-FROM base AS build
-ARG TARGETPLATFORM
-RUN --mount=type=bind,target=. \
-    --mount=type=bind,from=version,source=/tmp/.version,target=/tmp/.version \
-    --mount=type=cache,target=/root/.cache \
-    --mount=type=cache,target=/go/pkg/mod <<EOT
-  set -ex
-  xx-go build -trimpath -ldflags "-s -w -X main.version=$(cat /tmp/.version)" -o /usr/bin/ddns-route53 ./cmd
-  xx-verify --static /usr/bin/ddns-route53
-EOT
+FROM base AS test-integration
+ENV CGO_ENABLED=1
+RUN apk add --no-cache gcc linux-headers musl-dev
+COPY . .
+COPY --from=build /usr/bin/ddns-route53 /usr/local/bin/ddns-route53
+CMD ["sh", "-c", "exec go test -tags integration -count=1 -race -v -timeout=10m -run \"${TEST_RUN:-.}\" -coverpkg=./internal/...,./pkg/... -coverprofile=/coverage/coverage.txt ./test/integration"]
 
 FROM scratch AS binary-unix
 COPY --link --from=build /usr/bin/ddns-route53 /
