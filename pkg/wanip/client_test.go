@@ -147,6 +147,32 @@ func TestLookupRetriesProviderRequests(t *testing.T) {
 	assert.EqualValues(t, 3, attempts.Load())
 }
 
+func TestIPv4ReportsWrongFamilyBeforeFallback(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/wrong-family":
+			_, _ = io.WriteString(w, "2001:db8::1")
+		case "/fallback":
+			_, _ = io.WriteString(w, "192.0.2.1")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	first := srv.URL + "/wrong-family"
+	ip, err := New(WithIPv4Providers([]string{first, srv.URL + "/fallback"})).IPv4()
+	require.Equal(t, "192.0.2.1", ip.String())
+	var failures *ProviderError
+	require.ErrorAs(t, err, &failures)
+	require.Len(t, failures.Failures, 1)
+	require.Equal(t, first, failures.Failures[0].URL)
+	require.ErrorContains(t, failures.Failures[0].Err, "invalid IP address: 2001:db8::1")
+	require.ErrorIs(t, err, failures.Failures[0].Err)
+}
+
 func TestLookupHonorsContextCancellation(t *testing.T) {
 	t.Parallel()
 

@@ -4,14 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/crazy-max/ddns-route53/v2/internal/config"
+	"github.com/crazy-max/ddns-route53/v2/internal/model"
 	"github.com/crazy-max/ddns-route53/v2/pkg/route53"
 	"github.com/crazy-max/ddns-route53/v2/pkg/wanip"
 	"github.com/robfig/cron/v3"
@@ -109,6 +112,101 @@ func TestRunLogsEachWANProviderFailure(t *testing.T) {
 			require.Equal(t, providers[:2], loggedProviders)
 		})
 	}
+}
+
+func TestRunCreatesMissingAAAAWhenIPv4LookupFails(t *testing.T) {
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp6", "[::1]:0")
+	if err != nil {
+		t.Skipf("IPv6 loopback unavailable: %v", err)
+	}
+
+	wan := &http.Server{
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, "2001:db8::42")
+		}),
+		ReadHeaderTimeout: time.Second,
+	}
+
+	go func() {
+		_ = wan.Serve(listener)
+	}()
+	t.Cleanup(func() {
+		_ = wan.Close()
+	})
+
+	type dnsChange struct {
+		Action string
+		Name   string `xml:"ResourceRecordSet>Name"`
+		Type   string `xml:"ResourceRecordSet>Type"`
+		Value  string `xml:"ResourceRecordSet>ResourceRecords>ResourceRecord>Value"`
+		TTL    int64  `xml:"ResourceRecordSet>TTL"`
+	}
+
+	var updates [][]dnsChange
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		if r.Method == http.MethodGet {
+			_, _ = io.WriteString(w, `<ListResourceRecordSetsResponse><IsTruncated>false</IsTruncated>
+				<ResourceRecordSets><ResourceRecordSet><Name>current.example.org.</Name><Type>AAAA</Type>
+				<ResourceRecords><ResourceRecord><Value>2001:db8::42</Value></ResourceRecord></ResourceRecords>
+				</ResourceRecordSet></ResourceRecordSets></ListResourceRecordSetsResponse>`)
+			return
+		}
+		var batch struct {
+			Changes []dnsChange `xml:"ChangeBatch>Changes>Change"`
+		}
+		if err := xml.NewDecoder(r.Body).Decode(&batch); err != nil {
+			t.Errorf("decode change batch: %v", err)
+			http.Error(w, "invalid XML", http.StatusBadRequest)
+			return
+		}
+		updates = append(updates, batch.Changes)
+		_, _ = io.WriteString(w, `<ChangeResourceRecordSetsResponse/>`)
+	}))
+	t.Cleanup(api.Close)
+
+	t.Setenv("AWS_ENDPOINT_URL_ROUTE_53", api.URL)
+	t.Setenv("AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", "false")
+	t.Setenv("AWS_USE_FIPS_ENDPOINT", "false")
+	t.Setenv("AWS_USE_DUALSTACK_ENDPOINT", "false")
+	t.Setenv("AWS_CA_BUNDLE", "")
+	awsDir := t.TempDir()
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(awsDir, "config"))
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(awsDir, "credentials"))
+	t.Setenv("AWS_PROFILE", "")
+	t.Setenv("AWS_DEFAULT_PROFILE", "")
+
+	cfg := &config.Config{
+		Cli:         config.Cli{MaxRetries: 1},
+		Credentials: &config.Credentials{AccessKeyID: "test", SecretAccessKey: "test"},
+		Route53: &config.Route53{
+			HostedZoneID: "ZTEST",
+			HandleIPv4:   new(true),
+			HandleIPv6:   new(true),
+			RecordsSet: config.RecordsSet{
+				{Name: "v4.example.org.", Type: "A", TTL: 60},
+				{Name: "current.example.org.", Type: "AAAA", TTL: 60},
+				{Name: "new.example.org.", Type: "AAAA", TTL: 300},
+			},
+		},
+		WanIP: &config.WanIP{Providers: &config.WanIPProviders{
+			IPv4: []string{":unavailable"},
+			IPv6: []string{"http://" + listener.Addr().String()},
+		}},
+	}
+	updater, err := New(t.Context(), model.Meta{}, cfg)
+	require.NoError(t, err)
+
+	updater.Run()
+	api.Close()
+	require.Len(t, updates, 1)
+	require.Len(t, updates[0], 1)
+	change := updates[0][0]
+	require.Equal(t, "UPSERT", change.Action)
+	require.Equal(t, "new.example.org.", change.Name)
+	require.Equal(t, "AAAA", change.Type)
+	require.Equal(t, "2001:db8::42", change.Value)
+	require.EqualValues(t, 300, change.TTL)
 }
 
 func TestStartWithoutScheduleReturns(t *testing.T) {
