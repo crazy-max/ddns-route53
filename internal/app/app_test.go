@@ -89,6 +89,7 @@ func TestRunLogsEachWANProviderFailure(t *testing.T) {
 
 			decoder := json.NewDecoder(&output)
 			var loggedProviders []string
+			var updateErrors []string
 			for {
 				var record struct {
 					Level       string `json:"level"`
@@ -102,6 +103,9 @@ func TestRunLogsEachWANProviderFailure(t *testing.T) {
 				}
 				require.NoError(t, err)
 				if record.ProviderURL == "" {
+					if record.Level == "error" {
+						updateErrors = append(updateErrors, record.Error)
+					}
 					continue
 				}
 				require.Equal(t, expectedLevel, record.Level)
@@ -110,6 +114,10 @@ func TestRunLogsEachWANProviderFailure(t *testing.T) {
 				loggedProviders = append(loggedProviders, record.ProviderURL)
 			}
 			require.Equal(t, providers[:2], loggedProviders)
+			if tc.fallback {
+				require.Len(t, updateErrors, 1)
+				require.Contains(t, updateErrors[0], "cannot list records")
+			}
 		})
 	}
 }
