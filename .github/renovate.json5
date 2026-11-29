@@ -5,7 +5,7 @@
     "helpers:pinGitHubActionDigestsToSemver",
     "helpers:githubDigestChangelogs"
   ],
-  "enabledManagers": ["gomod", "github-actions", "custom.regex"],
+  "enabledManagers": ["gomod", "github-actions", "docker-compose", "custom.regex"],
   "ignorePaths": ["vendor/**"],
   "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths", "gomodVendor"],
   "env": {

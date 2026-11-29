@@ -23,7 +23,7 @@ env:
 
 jobs:
   prepare:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     outputs:
       validate-includes: ${{ steps.validate.outputs.matrix }}
       artifact-includes: ${{ steps.artifact.outputs.matrix }}
@@ -49,7 +49,7 @@ jobs:
           fields: platforms
 
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     needs:
       - prepare
     strategy:
@@ -73,7 +73,7 @@ jobs:
             *.platform=${{ matrix.platforms }}
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       -
         name: Checkout
@@ -94,11 +94,40 @@ jobs:
         name: Upload coverage
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          directory: ${{ env.DESTDIR }}/coverage
+          files: ${{ env.DESTDIR }}/coverage/coverage.txt
+          flags: unit
           token: ${{ secrets.CODECOV_TOKEN }}
 
+  test-integration:
+    runs-on: ubuntu-26.04
+    steps:
+      -
+        name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      -
+        name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      -
+        name: Integration tests
+        run: docker compose -f test/compose.yaml run --build --rm tests
+      -
+        name: Upload coverage
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: bin/coverage/integration/coverage.txt
+          flags: integration
+          token: ${{ secrets.CODECOV_TOKEN }}
+      -
+        name: Logs
+        if: always()
+        run: docker compose -f test/compose.yaml logs
+      -
+        name: Cleanup
+        if: always()
+        run: docker compose -f test/compose.yaml down --volumes --remove-orphans
+
   artifact:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     needs:
       - prepare
       - validate
@@ -156,13 +185,13 @@ jobs:
           if-no-files-found: error
 
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
-      # required to create GitHub release
-      contents: write
+      contents: write # required to create GitHub release
     needs:
       - artifact
       - test
+      - test-integration
     steps:
       -
         name: Checkout
@@ -200,15 +229,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   image:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
-      # same as global permissions
-      contents: read
-      # required to push to GHCR
-      packages: write
+      contents: read # same as global permissions
+      packages: write # required to push to GHCR
     needs:
       - artifact
       - test
+      - test-integration
     steps:
       -
         name: Checkout
