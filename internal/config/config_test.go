@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -83,6 +85,17 @@ func TestLoadFile(t *testing.T) {
 			assert.Equal(t, tt.wantData, cfg)
 		})
 	}
+}
+
+func TestLoadMissingExplicitFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	defaultConfig := []byte("route53:\n  hostedZoneID: ZTEST\n  recordsSet: [{name: home.example.org., type: A, ttl: 60}]\n")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ddns-route53.yml"), defaultConfig, 0o600))
+
+	missing := filepath.Join(dir, "typo.yml")
+	_, err := Load(Cli{Cfgfile: missing})
+	require.ErrorContains(t, err, missing)
 }
 
 func TestLoadEnv(t *testing.T) {

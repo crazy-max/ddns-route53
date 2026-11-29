@@ -20,7 +20,8 @@ At startup, ddns-route53 searches for a file named `ddns-route53.yml` (or `ddns-
 * `$HOME/.config/`
 * `.` _(the working directory)_
 
-You can override this using the [`--config` flag or the `CONFIG` environment variable](../usage/cli.md).
+To select a specific file, set `--config` or `CONFIG`. Startup fails if that
+file is missing. See the [CLI options](../usage/cli.md).
 
 ??? example "ddns-route53.yml"
     ```yaml
