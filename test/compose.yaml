@@ -23,7 +23,7 @@ services:
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
     volumes:
-      - ../bin/coverage/integration:/coverage
+      - ../bin/testreports/integration:/testreports
       - go-cache:/root/.cache/go-build
 
 volumes:
