@@ -3,10 +3,13 @@ package route53
 import (
 	"context"
 	"io"
+	"math"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -50,6 +53,61 @@ func xmlResponse(req *http.Request, status int, body string) *http.Response {
 		Proto:      "HTTP/1.1",
 		ProtoMajor: 1,
 		ProtoMinor: 1,
+	}
+}
+
+func TestMaxRetries(t *testing.T) {
+	awsDir := t.TempDir()
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(awsDir, "config"))
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(awsDir, "credentials"))
+	t.Setenv("AWS_PROFILE", "")
+	t.Setenv("AWS_DEFAULT_PROFILE", "")
+	t.Setenv("AWS_MAX_ATTEMPTS", "")
+
+	for _, tc := range []struct {
+		name         string
+		retries      int
+		wantAttempts int
+	}{
+		{
+			name:         "disabled",
+			retries:      0,
+			wantAttempts: 1,
+		},
+		{
+			name:         "one retry",
+			retries:      1,
+			wantAttempts: 2,
+		},
+		{
+			name:         "default",
+			retries:      3,
+			wantAttempts: 4,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, err := New(t.Context(), "test", "test", "ZTEST", tc.retries, time.Millisecond)
+			require.NoError(t, err)
+			attempts := 0
+			_, err = client.client.ListResourceRecordSets(t.Context(), &awsr53.ListResourceRecordSetsInput{
+				HostedZoneId: aws.String("ZTEST"),
+			}, func(o *awsr53.Options) {
+				o.HTTPClient = httpClientFunc(func(req *http.Request) (*http.Response, error) {
+					attempts++
+					require.LessOrEqual(t, attempts, tc.wantAttempts)
+					return xmlResponse(req, http.StatusServiceUnavailable, "<ErrorResponse/>"), nil
+				})
+			})
+			require.Error(t, err)
+			require.Equal(t, tc.wantAttempts, attempts)
+		})
+	}
+}
+
+func TestInvalidMaxRetries(t *testing.T) {
+	for _, retries := range []int{-1, math.MaxInt} {
+		_, err := New(t.Context(), "test", "test", "ZTEST", retries, time.Millisecond)
+		require.ErrorContains(t, err, "max retries")
 	}
 }
 
