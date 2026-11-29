@@ -71,7 +71,7 @@ func run() error {
 	}
 
 	if err := ddnsRoute53.Start(ctx); err != nil {
-		return errors.Wrap(err, "cannot start ddns-route53")
+		return err
 	}
 
 	if cause := context.Cause(ctx); cause != nil {

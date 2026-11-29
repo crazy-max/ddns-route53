@@ -197,7 +197,7 @@ func TestRunCreatesMissingAAAAWhenIPv4LookupFails(t *testing.T) {
 	updater, err := New(t.Context(), model.Meta{}, cfg)
 	require.NoError(t, err)
 
-	updater.Run()
+	require.ErrorContains(t, updater.Start(t.Context()), "cannot retrieve WAN IPv4 address")
 	api.Close()
 	require.Len(t, updates, 1)
 	require.Len(t, updates[0], 1)
@@ -233,7 +233,10 @@ func TestStartWaitsForContextCancellation(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- testApp("* * * * *").Start(ctx)
+		updater := testApp("* * * * *")
+		updater.cfg.Route53.HandleIPv4 = new(true)
+		updater.wip = wanip.New(wanip.WithIPv4Providers([]string{":unavailable"}))
+		done <- updater.Start(ctx)
 	}()
 
 	select {
