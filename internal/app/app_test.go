@@ -209,6 +209,21 @@ func TestRunCreatesMissingAAAAWhenIPv4LookupFails(t *testing.T) {
 	require.EqualValues(t, 300, change.TTL)
 }
 
+func TestStartRejectsInvalidScheduleBeforeLookup(t *testing.T) {
+	t.Parallel()
+
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("invalid schedule triggered a WAN lookup")
+		http.Error(w, "unexpected lookup", http.StatusBadRequest)
+	}))
+	defer provider.Close()
+
+	updater := testApp("invalid")
+	updater.cfg.Route53.HandleIPv4 = new(true)
+	updater.wip = wanip.New(wanip.WithIPv4Providers([]string{provider.URL}))
+	require.ErrorContains(t, updater.Start(t.Context()), "invalid schedule")
+}
+
 func TestStartWithoutScheduleReturns(t *testing.T) {
 	t.Parallel()
 
