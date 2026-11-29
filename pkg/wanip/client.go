@@ -207,22 +207,29 @@ func interfaceAddress(interfaceName string, wantIPv6 bool) (net.IP, error) {
 	if err != nil {
 		return nil, err
 	}
+	if ip := selectInterfaceAddress(addrs, wantIPv6); ip != nil {
+		return ip, nil
+	}
+	return nil, errors.Wrapf(errNoSuitableAddress, "%s", interfaceName)
+}
+
+func selectInterfaceAddress(addrs []net.Addr, wantIPv6 bool) net.IP {
 	for _, addr := range addrs {
 		ipnet, ok := addr.(*net.IPNet)
 		if !ok || ipnet.IP.IsLoopback() {
 			continue
 		}
 		if wantIPv6 {
-			if ipnet.IP.To16() != nil && ipnet.IP.To4() == nil {
-				return ipnet.IP, nil
+			if ipnet.IP.To4() == nil && ipnet.IP.IsGlobalUnicast() {
+				return ipnet.IP
 			}
 			continue
 		}
 		if ipnet.IP.To4() != nil {
-			return ipnet.IP, nil
+			return ipnet.IP
 		}
 	}
-	return nil, errors.Wrapf(errNoSuitableAddress, "%s", interfaceName)
+	return nil
 }
 
 func interfaceAddresses(interfaceName string) ([]net.Addr, error) {

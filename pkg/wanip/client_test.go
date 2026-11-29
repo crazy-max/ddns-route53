@@ -33,6 +33,20 @@ func TestCustomInterface(t *testing.T) {
 	testLiveLookup(t, c)
 }
 
+func TestSelectIPv6InterfaceAddress(t *testing.T) {
+	t.Parallel()
+
+	addrs := []net.Addr{
+		&net.IPNet{IP: net.ParseIP("192.0.2.1")},
+		&net.IPNet{IP: net.ParseIP("fe80::1")},
+	}
+	require.Nil(t, selectInterfaceAddress(addrs, true))
+
+	global := net.ParseIP("2001:db8::1")
+	addrs = append(addrs, &net.IPNet{IP: global})
+	assert.Equal(t, global, selectInterfaceAddress(addrs, true))
+}
+
 func TestIPv6UnavailableReturnsProviderError(t *testing.T) {
 	t.Parallel()
 
