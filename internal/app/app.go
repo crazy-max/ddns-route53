@@ -82,17 +82,16 @@ func New(ctx context.Context, meta model.Meta, cfg *config.Config) (*DDNSRoute53
 
 // Start starts ddns-route53
 func (c *DDNSRoute53) Start(ctx context.Context) error {
-	var err error
-
 	if c.cfg.Cli.Schedule == "" {
 		return c.update()
 	}
 
-	c.Run()
-	c.jobID, err = c.cron.AddJob(c.cfg.Cli.Schedule, c)
+	jobID, err := c.cron.AddJob(c.cfg.Cli.Schedule, c)
 	if err != nil {
 		return errors.Wrap(err, "invalid schedule")
 	}
+	c.Run()
+	c.jobID = jobID
 	log.Info().Msgf("Cron initialized with schedule %s", c.cfg.Cli.Schedule)
 
 	c.cron.Start()
