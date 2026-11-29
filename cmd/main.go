@@ -63,7 +63,6 @@ func run() error {
 	if err != nil {
 		return errors.Wrap(err, "cannot load configuration")
 	}
-	log.Debug().Interface("config", cfg).Msg("Configuration")
 
 	ddnsRoute53, err := app.New(ctx, meta, cfg)
 	if err != nil {
