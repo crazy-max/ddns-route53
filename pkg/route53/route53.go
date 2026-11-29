@@ -2,6 +2,7 @@ package route53
 
 import (
 	"context"
+	"math"
 	"net"
 	"time"
 
@@ -22,13 +23,16 @@ type Client struct {
 
 // New initializes a new route53 client
 func New(ctx context.Context, accessKey, secretKey, hostedZoneID string, maxRetries int, maxBackoffDelay time.Duration) (*Client, error) {
+	if maxRetries < 0 || maxRetries == math.MaxInt {
+		return nil, errors.Errorf("max retries must be between 0 and %d", math.MaxInt-1)
+	}
 	cfg, err := config.LoadDefaultConfig(ctx,
 		// Route53 uses a global endpoint and route53domains
 		// currently only has a single regional endpoint in us-east-1
 		// http://docs.aws.amazon.com/general/latest/gr/rande.html#r53_region
 		config.WithRegion("us-east-1"),
 		config.WithRetryer(func() aws.Retryer {
-			r := retry.AddWithMaxAttempts(retry.NewStandard(), maxRetries)
+			r := retry.AddWithMaxAttempts(retry.NewStandard(), maxRetries+1)
 			r = retry.AddWithMaxBackoffDelay(r, maxBackoffDelay)
 			return r
 		}),
