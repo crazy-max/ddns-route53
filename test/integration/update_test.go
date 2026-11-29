@@ -39,7 +39,7 @@ func TestOneShotExitStatus(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		wanIP     string
-		denyList  bool
+		denyPage  int
 		wantError string
 	}{
 		{
@@ -53,7 +53,13 @@ func TestOneShotExitStatus(t *testing.T) {
 		{
 			name:      "listing denied",
 			wanIP:     "192.0.2.42",
-			denyList:  true,
+			denyPage:  1,
+			wantError: "cannot list records",
+		},
+		{
+			name:      "second page denied",
+			wanIP:     "192.0.2.42",
+			denyPage:  2,
 			wantError: "cannot list records",
 		},
 		{
@@ -69,10 +75,15 @@ func TestOneShotExitStatus(t *testing.T) {
 					http.NotFound(w, r)
 				case r.URL.Path == "/wan":
 					fmt.Fprint(w, tc.wanIP)
-				case r.Method == http.MethodGet && !tc.denyList:
+				case r.Method == http.MethodGet && tc.denyPage == 0:
 					fmt.Fprint(w, current)
-				case r.Method == http.MethodPost && tc.denyList:
-					fmt.Fprint(w, `<ChangeResourceRecordSetsResponse/>`)
+				case r.Method == http.MethodGet && tc.denyPage == 2 && !r.URL.Query().Has("name"):
+					fmt.Fprint(w, `<ListResourceRecordSetsResponse><IsTruncated>true</IsTruncated>
+						<NextRecordName>home.example.org.</NextRecordName><NextRecordType>A</NextRecordType>
+						</ListResourceRecordSetsResponse>`)
+				case r.Method == http.MethodPost && tc.denyPage != 0:
+					t.Error("received a Route 53 update after listing failed")
+					w.WriteHeader(http.StatusForbidden)
 				default:
 					http.Error(w, `<ErrorResponse><Error><Code>AccessDenied</Code></Error></ErrorResponse>`, http.StatusForbidden)
 				}
@@ -87,7 +98,7 @@ wanip:
   providers: {ipv4: ["%s/first", "%s/wan"]}
 `, srv.URL, srv.URL)
 			require.NoError(t, os.WriteFile(path, []byte(cfg), 0o600))
-			cmd := exec.CommandContext(t.Context(), "ddns-route53", "--config", path, "--max-retries", "1")
+			cmd := exec.CommandContext(t.Context(), "ddns-route53", "--config", path, "--max-retries", "1", "--log-json", "--log-level", "error")
 			output, err := cmd.CombinedOutput()
 			if tc.wantError == "" {
 				require.NoError(t, err, "%s", output)
@@ -97,6 +108,10 @@ wanip:
 			require.ErrorAs(t, err, &exitErr, "%s", output)
 			require.Equal(t, 1, exitErr.ExitCode())
 			require.Contains(t, string(output), tc.wantError)
+			if tc.denyPage != 0 || tc.wantError == "cannot update record sets" {
+				require.Contains(t, string(output), "AccessDenied")
+				require.Equal(t, 1, strings.Count(string(output), "\n"), "%s", output)
+			}
 		})
 	}
 }

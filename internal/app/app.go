@@ -21,6 +21,8 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+var errAlreadyRunning = errors.New("update already running")
+
 // DDNSRoute53 represents an active ddns-route53 object
 type DDNSRoute53 struct {
 	meta   model.Meta
@@ -104,9 +106,13 @@ func (c *DDNSRoute53) Start(ctx context.Context) error {
 	return nil
 }
 
-// Run performs a scheduled update. Failures are logged by update.
+// Run performs a scheduled update and logs its outcome on failure.
 func (c *DDNSRoute53) Run() {
-	_ = c.update()
+	if err := c.update(); err == errAlreadyRunning {
+		log.Warn().Msg("Already running")
+	} else if err != nil {
+		log.Error().Err(err).Msg("Scheduled update failed")
+	}
 }
 
 func (c *DDNSRoute53) update() error {
@@ -114,8 +120,7 @@ func (c *DDNSRoute53) update() error {
 	var runErr error
 
 	if !c.locker.CompareAndSwap(false, true) {
-		log.Warn().Msg("Already running")
-		return errors.New("update already running")
+		return errAlreadyRunning
 	}
 	defer c.locker.Store(false)
 	if c.jobID > 0 {
@@ -170,8 +175,7 @@ func (c *DDNSRoute53) update() error {
 
 	records, err := c.r53.ListRecords()
 	if err != nil {
-		log.Warn().Err(err).Msg("Cannot list records")
-		runErr = stderrors.Join(runErr, errors.Wrap(err, "cannot list records"))
+		return stderrors.Join(runErr, errors.Wrap(err, "cannot list records"))
 	}
 
 	var r53Changes []awsr53types.Change
@@ -220,7 +224,6 @@ func (c *DDNSRoute53) update() error {
 		time.Now().Format("2006-01-02 15:04:05"),
 	))
 	if err != nil {
-		log.Error().Err(err).Msg("Cannot update records set")
 		return stderrors.Join(runErr, errors.Wrap(err, "cannot update record sets"))
 	}
 
