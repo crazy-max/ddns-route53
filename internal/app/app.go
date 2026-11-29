@@ -43,11 +43,11 @@ func New(ctx context.Context, meta model.Meta, cfg *config.Config) (*DDNSRoute53
 	if cfg.Credentials != nil {
 		accessKeyID, err = secret.GetSecret(cfg.Credentials.AccessKeyID, cfg.Credentials.AccessKeyIDFile)
 		if err != nil {
-			log.Warn().Err(err).Msg("Cannot retrieve access key ID")
+			return nil, errors.Wrap(err, "cannot retrieve access key ID")
 		}
 		secretAccessKey, err = secret.GetSecret(cfg.Credentials.SecretAccessKey, cfg.Credentials.SecretAccessKeyFile)
 		if err != nil {
-			log.Warn().Err(err).Msg("Cannot retrieve secret access key")
+			return nil, errors.Wrap(err, "cannot retrieve secret access key")
 		}
 	}
 

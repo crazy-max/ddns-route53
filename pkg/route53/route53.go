@@ -27,6 +27,9 @@ func New(ctx context.Context, accessKey, secretKey, hostedZoneID string, maxRetr
 	if maxRetries < 0 || maxRetries == math.MaxInt {
 		return nil, errors.Errorf("max retries must be between 0 and %d", math.MaxInt-1)
 	}
+	if (accessKey == "") != (secretKey == "") {
+		return nil, errors.New("both the AWS access key ID and secret access key are required for explicit credentials")
+	}
 	cfg, err := config.LoadDefaultConfig(ctx,
 		// Route53 uses a global endpoint and route53domains
 		// currently only has a single regional endpoint in us-east-1
@@ -41,7 +44,7 @@ func New(ctx context.Context, accessKey, secretKey, hostedZoneID string, maxRetr
 	if err != nil {
 		return nil, err
 	}
-	if len(accessKey) > 0 && len(secretKey) > 0 {
+	if accessKey != "" {
 		cfg.Credentials = credentials.NewStaticCredentialsProvider(accessKey, secretKey, "")
 	}
 	return &Client{

@@ -56,6 +56,28 @@ func xmlResponse(req *http.Request, status int, body string) *http.Response {
 	}
 }
 
+func TestCredentialSource(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(dir, "config"))
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(dir, "credentials"))
+	t.Setenv("AWS_PROFILE", "")
+	t.Setenv("AWS_DEFAULT_PROFILE", "")
+	t.Setenv("AWS_ACCESS_KEY_ID", "ambient-id")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "ambient-secret")
+
+	client, err := New(t.Context(), "", "", "ZTEST", 0, 0)
+	require.NoError(t, err)
+	creds, err := client.client.Options().Credentials.Retrieve(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, "ambient-id", creds.AccessKeyID)
+
+	client, err = New(t.Context(), "configured-id", "configured-secret", "ZTEST", 0, 0)
+	require.NoError(t, err)
+	creds, err = client.client.Options().Credentials.Retrieve(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, "configured-id", creds.AccessKeyID)
+}
+
 func TestMaxRetries(t *testing.T) {
 	awsDir := t.TempDir()
 	t.Setenv("AWS_CONFIG_FILE", filepath.Join(awsDir, "config"))
