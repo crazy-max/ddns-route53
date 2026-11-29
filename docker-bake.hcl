@@ -51,12 +51,8 @@ target "artifact-all" {
     "darwin/amd64",
     "darwin/arm64",
     "freebsd/amd64",
-    "freebsd/386",
-    "openbsd/amd64",
-    "openbsd/arm64",
-    "linux/386",
+    "freebsd/arm64",
     "linux/amd64",
-    "linux/arm/v5",
     "linux/arm/v6",
     "linux/arm/v7",
     "linux/arm64",
@@ -71,7 +67,8 @@ target "artifact-all" {
     "linux/mips64/softfloat",
     "linux/mips64le/hardfloat",
     "linux/mips64le/softfloat",
-    "windows/386",
+    "openbsd/amd64",
+    "openbsd/arm64",
     "windows/amd64",
     "windows/arm64"
   ]
@@ -97,12 +94,13 @@ target "image-local" {
 target "image-all" {
   inherits = ["image"]
   platforms = [
-    "linux/386",
     "linux/amd64",
     "linux/arm/v6",
     "linux/arm/v7",
     "linux/arm64",
-    "linux/ppc64le"
+    "linux/ppc64le",
+    "linux/riscv64",
+    "linux/s390x"
   ]
 }
 
@@ -138,9 +136,7 @@ target "lint" {
     "darwin/amd64",
     "darwin/arm64",
     "freebsd/amd64",
-    "openbsd/amd64",
     "linux/amd64",
-    "linux/arm/v5",
     "linux/arm/v6",
     "linux/arm/v7",
     "linux/arm64",
@@ -149,6 +145,7 @@ target "lint" {
     "linux/ppc64le",
     "linux/riscv64",
     "linux/s390x",
+    "openbsd/amd64",
     "windows/amd64",
     "windows/arm64"
   ] : []
