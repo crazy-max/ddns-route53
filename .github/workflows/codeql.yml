@@ -8,16 +8,16 @@ permissions:
   contents: read
 
 on:
+  schedule:
+    - cron: '0 12 * * 6'
   push:
     branches:
       - 'master'
-    tags:
-      - '*'
+      - 'v[0-9]*'
   pull_request:
-    branches:
-      - 'master'
-  schedule:
-    - cron: '0 12 * * 6'
+
+env:
+  GO_VERSION: "1.27"
 
 jobs:
   codeql:
@@ -29,13 +29,12 @@ jobs:
       -
         name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
       -
-        name: Checkout HEAD on PR
-        if: ${{ github.event_name == 'pull_request' }}
-        run: |
-          git checkout HEAD^2
+        name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
       -
         name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
