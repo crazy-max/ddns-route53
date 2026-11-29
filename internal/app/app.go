@@ -28,7 +28,7 @@ type DDNSRoute53 struct {
 	r53    *route53.Client
 	wip    *wanip.Client
 	jobID  cron.EntryID
-	locker uint32
+	locker atomic.Bool
 }
 
 // New creates new ddns-route53 instance
@@ -109,11 +109,11 @@ func (c *DDNSRoute53) Start(ctx context.Context) error {
 func (c *DDNSRoute53) Run() {
 	var wanIPv4, wanIPv6 net.IP
 
-	if !atomic.CompareAndSwapUint32(&c.locker, 0, 1) {
+	if !c.locker.CompareAndSwap(false, true) {
 		log.Warn().Msg("Already running")
 		return
 	}
-	defer atomic.StoreUint32(&c.locker, 0)
+	defer c.locker.Store(false)
 	if c.jobID > 0 {
 		defer log.Info().Msgf("Next run in %s (%s)",
 			carbon.CreateFromStdTime(c.cron.Entry(c.jobID).Next).DiffAbsInString(),

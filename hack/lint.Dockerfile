@@ -8,6 +8,8 @@ ARG ALPINE_VERSION="3.24"
 # renovate: datasource=github-releases depName=golangci/golangci-lint
 ARG GOLANGCI_LINT_VERSION="v2.15.0"
 ARG GOLANGCI_FROM_SOURCE="true"
+# renovate: datasource=github-releases depName=crazy-max/gopls-analyzers
+ARG GOPLS_ANALYZERS_VERSION="v0.3.0"
 
 FROM --platform=$BUILDPLATFORM tonistiigi/xx:${XX_VERSION} AS xx
 
@@ -37,3 +39,17 @@ RUN --mount=type=bind,target=. \
     --mount=from=golangci-binary,source=/golangci-lint,target=/usr/bin/golangci-lint \
   xx-go --wrap && \
   golangci-lint run ./...
+
+FROM base AS gopls-analyzers
+ARG GOPLS_ANALYZERS_VERSION
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/ \
+  GOBIN=/out go install github.com/crazy-max/gopls-analyzers/cmd/gopls-analyzers@${GOPLS_ANALYZERS_VERSION}
+
+FROM base AS gopls-analyze
+ARG TARGETPLATFORM
+RUN --mount=type=bind,target=. \
+    --mount=type=cache,target=/root/.cache,id=gopls-cache-$TARGETPLATFORM \
+    --mount=from=gopls-analyzers,source=/out/gopls-analyzers,target=/usr/bin/gopls-analyzers \
+  xx-go --wrap && \
+  go vet -mod=vendor -vettool=/usr/bin/gopls-analyzers -exclude-generated ./...
