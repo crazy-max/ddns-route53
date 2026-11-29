@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -61,9 +62,14 @@ func (r *Client) Update(changes []awsr53types.Change, comment string) (*awsr53.C
 }
 
 func (r *Client) RecordIP(records []awsr53types.ResourceRecordSet, name *string, recordType awsr53types.RRType) (net.IP, error) {
+	recordName := func(name string) string {
+		// Route 53 returns asterisks in record names as the octal escape \052.
+		return strings.ReplaceAll(strings.TrimSuffix(name, "."), "\\052", "*")
+	}
+	wanted := recordName(*name)
 	var record awsr53types.ResourceRecordSet
 	for _, rec := range records {
-		if rec.Type != recordType || *rec.Name != *name {
+		if rec.Type != recordType || !strings.EqualFold(recordName(*rec.Name), wanted) {
 			continue
 		}
 		record = rec
