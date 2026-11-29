@@ -8,6 +8,10 @@ AWS credentials are required to access and manage your Route 53 hosted zone.
     the shared AWS config files (`~/.aws/credentials` and `~/.aws/config`),
     and IAM roles such as EC2 instance roles, ECS task roles, or IRSA in Kubernetes.
 
+When configuring credentials explicitly, provide both the access key ID and the
+secret access key. Each can come from a value or a file. Startup fails if either
+credential is missing or its selected file is empty or unreadable.
+
 ```yaml
 credentials:
   accessKeyID: "ABCDEFGHIJKLMNO123456"

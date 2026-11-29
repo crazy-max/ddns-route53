@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -22,6 +23,59 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/require"
 )
+
+func TestNewRejectsIncompleteCredentials(t *testing.T) {
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "empty")
+	require.NoError(t, os.WriteFile(empty, nil, 0o600))
+	missing := filepath.Join(dir, "missing")
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(dir, "config"))
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(dir, "credentials"))
+	t.Setenv("AWS_PROFILE", "")
+	t.Setenv("AWS_DEFAULT_PROFILE", "")
+	t.Setenv("AWS_ACCESS_KEY_ID", "ambient-id")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "ambient-secret")
+
+	for _, tc := range []struct {
+		name        string
+		credentials config.Credentials
+		wantErr     string
+	}{
+		{
+			name:        "ID only",
+			credentials: config.Credentials{AccessKeyID: "test"},
+			wantErr:     "both the AWS access key ID and secret access key",
+		},
+		{
+			name:        "secret only",
+			credentials: config.Credentials{SecretAccessKey: "test"},
+			wantErr:     "both the AWS access key ID and secret access key",
+		},
+		{
+			name:        "missing ID file",
+			credentials: config.Credentials{AccessKeyIDFile: missing},
+			wantErr:     "cannot retrieve access key ID",
+		},
+		{
+			name:        "missing secret file",
+			credentials: config.Credentials{SecretAccessKeyFile: missing},
+			wantErr:     "cannot retrieve secret access key",
+		},
+		{
+			name:        "empty ID file",
+			credentials: config.Credentials{AccessKeyIDFile: empty},
+			wantErr:     "is empty",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := New(t.Context(), model.Meta{}, &config.Config{
+				Credentials: &tc.credentials,
+				Route53:     &config.Route53{HostedZoneID: "ZTEST"},
+			})
+			require.ErrorContains(t, err, tc.wantErr)
+		})
+	}
+}
 
 func TestRunLogsEachWANProviderFailure(t *testing.T) {
 	for _, tc := range []struct {
