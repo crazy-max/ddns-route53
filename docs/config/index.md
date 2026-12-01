@@ -20,8 +20,12 @@ At startup, ddns-route53 searches for a file named `ddns-route53.yml` (or `ddns-
 * `$HOME/.config/`
 * `.` _(the working directory)_
 
+Discovery skips paths that reference an unset environment variable and entries
+that are not regular files. Symlinks to regular files are supported.
+
 To select a specific file, set `--config` or `CONFIG`. Startup fails if that
-file is missing. See the [CLI options](../usage/cli.md).
+path references an unset variable or does not resolve to a regular file.
+See the [CLI options](../usage/cli.md).
 
 ??? example "ddns-route53.yml"
     ```yaml
