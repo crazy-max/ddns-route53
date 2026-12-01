@@ -3,10 +3,10 @@
 package wanip
 
 import (
+	"fmt"
 	"net"
 	"testing"
 
-	"github.com/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"golang.org/x/sys/windows"
 )
@@ -14,9 +14,9 @@ import (
 func TestIsUnavailableErrno(t *testing.T) {
 	t.Parallel()
 
-	assert.True(t, isUnavailableErrno(errors.Wrap(windows.WSAENETUNREACH, "wrapped")))
-	assert.True(t, isUnavailableErrno(errors.Wrap(windows.WSAEADDRNOTAVAIL, "wrapped")))
-	assert.False(t, isUnavailableErrno(errors.Wrap(windows.WSAEINVAL, "wrapped")))
+	assert.True(t, isUnavailableErrno(fmt.Errorf("wrapped: %w", windows.WSAENETUNREACH)))
+	assert.True(t, isUnavailableErrno(fmt.Errorf("wrapped: %w", windows.WSAEADDRNOTAVAIL)))
+	assert.False(t, isUnavailableErrno(fmt.Errorf("wrapped: %w", windows.WSAEINVAL)))
 }
 
 func TestIsUnavailableDNSError(t *testing.T) {

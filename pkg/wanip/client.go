@@ -2,6 +2,7 @@ package wanip
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -9,7 +10,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-retryablehttp"
-	"github.com/pkg/errors"
 )
 
 // Client represents an active wanip object
@@ -122,7 +122,7 @@ func (c *Client) lookup(providers []provider, wantIPv6 bool) (net.IP, error) {
 		}
 		failures = append(failures, ProviderFailure{
 			URL: p.URL,
-			Err: errors.Errorf("invalid IP address: %s", ip.String()),
+			Err: fmt.Errorf("invalid IP address: %s", ip.String()),
 		})
 	}
 	return nil, &ProviderError{Failures: failures}
@@ -131,7 +131,7 @@ func (c *Client) lookup(providers []provider, wantIPv6 bool) (net.IP, error) {
 func (c *Client) getIP(httpc *http.Client, p provider) (net.IP, error) {
 	req, err := http.NewRequestWithContext(c.ctx, "GET", p.URL, nil)
 	if err != nil {
-		return nil, errors.Wrap(err, "request failed")
+		return nil, fmt.Errorf("request failed: %w", err)
 	}
 	if c.userAgent != "" {
 		req.Header.Set("User-Agent", c.userAgent)
@@ -145,16 +145,16 @@ func (c *Client) getIP(httpc *http.Client, p provider) (net.IP, error) {
 
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
-		return nil, errors.Wrap(err, "request failed")
+		return nil, fmt.Errorf("request failed: %w", err)
 	}
 
 	if res.StatusCode != http.StatusOK {
-		return nil, errors.Errorf("received invalid status code %d from %s: %s", res.StatusCode, p.URL, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("received invalid status code %d from %s: %s", res.StatusCode, p.URL, strings.TrimSpace(string(body)))
 	}
 
 	ip := p.Parse(body)
 	if ip == nil {
-		return nil, errors.Errorf("failed to parse IP address from %s", p.URL)
+		return nil, fmt.Errorf("failed to parse IP address from %s", p.URL)
 	}
 	return ip, nil
 }
@@ -213,7 +213,7 @@ func interfaceAddress(interfaceName string, wantIPv6 bool) (net.IP, error) {
 	if ip := selectInterfaceAddress(addrs, wantIPv6); ip != nil {
 		return ip, nil
 	}
-	return nil, errors.Wrapf(errNoSuitableAddress, "%s", interfaceName)
+	return nil, fmt.Errorf("%s: %w", interfaceName, errNoSuitableAddress)
 }
 
 func selectInterfaceAddress(addrs []net.Addr, wantIPv6 bool) net.IP {
@@ -241,11 +241,11 @@ func interfaceAddresses(interfaceName string) ([]net.Addr, error) {
 	}
 	ief, err := net.InterfaceByName(interfaceName)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to get interface: %s", interfaceName)
+		return nil, fmt.Errorf("failed to get interface: %s: %w", interfaceName, err)
 	}
 	addrs, err := ief.Addrs()
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to get interface addresses for: %s", interfaceName)
+		return nil, fmt.Errorf("failed to get interface addresses for: %s: %w", interfaceName, err)
 	}
 	return addrs, nil
 }

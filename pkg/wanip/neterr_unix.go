@@ -3,10 +3,9 @@
 package wanip
 
 import (
+	"errors"
 	"net"
 	"syscall"
-
-	"github.com/pkg/errors"
 )
 
 func isUnavailableErrno(err error) bool {

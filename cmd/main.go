@@ -14,7 +14,6 @@ import (
 	"github.com/crazy-max/ddns-route53/v3/internal/config"
 	"github.com/crazy-max/ddns-route53/v3/internal/logging"
 	"github.com/crazy-max/ddns-route53/v3/internal/model"
-	"github.com/pkg/errors"
 	"github.com/rs/zerolog/log"
 )
 
@@ -60,12 +59,12 @@ func run() error {
 
 	cfg, err := config.Load(cli)
 	if err != nil {
-		return errors.Wrap(err, "cannot load configuration")
+		return fmt.Errorf("cannot load configuration: %w", err)
 	}
 
 	ddnsRoute53, err := app.New(ctx, meta, cfg)
 	if err != nil {
-		return errors.Wrap(err, "cannot initialize ddns-route53")
+		return fmt.Errorf("cannot initialize ddns-route53: %w", err)
 	}
 
 	if err := ddnsRoute53.Start(ctx); err != nil {

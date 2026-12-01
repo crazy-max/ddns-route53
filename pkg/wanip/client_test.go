@@ -2,6 +2,7 @@ package wanip
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -13,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -60,7 +60,7 @@ func TestIPv6UnavailableReturnsProviderError(t *testing.T) {
 	require.Error(t, err)
 
 	var providerErr *ProviderError
-	require.True(t, errors.As(err, &providerErr))
+	require.ErrorAs(t, err, &providerErr)
 	require.Len(t, providerErr.Failures, 2)
 	for _, failure := range providerErr.Failures {
 		assert.True(t, isUnavailableError(failure.Err))
@@ -359,8 +359,7 @@ func providerFailures(err error) []ProviderFailure {
 	if err == nil {
 		return nil
 	}
-	var providerErr *ProviderError
-	if errors.As(err, &providerErr) {
+	if providerErr, ok := errors.AsType[*ProviderError](err); ok {
 		return providerErr.Failures
 	}
 	return []ProviderFailure{{Err: err}}

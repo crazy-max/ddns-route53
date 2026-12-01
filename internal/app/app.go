@@ -2,7 +2,7 @@ package app
 
 import (
 	"context"
-	stderrors "errors"
+	"errors"
 	"fmt"
 	"net"
 	"sync/atomic"
@@ -16,7 +16,6 @@ import (
 	"github.com/crazy-max/ddns-route53/v3/pkg/route53"
 	"github.com/crazy-max/ddns-route53/v3/pkg/wanip"
 	"github.com/dromara/carbon/v2"
-	"github.com/pkg/errors"
 	"github.com/robfig/cron/v3"
 	"github.com/rs/zerolog/log"
 )
@@ -43,11 +42,11 @@ func New(ctx context.Context, meta model.Meta, cfg *config.Config) (*DDNSRoute53
 	if cfg.Credentials != nil {
 		accessKeyID, err = secret.GetSecret(cfg.Credentials.AccessKeyID, cfg.Credentials.AccessKeyIDFile)
 		if err != nil {
-			return nil, errors.Wrap(err, "cannot retrieve access key ID")
+			return nil, fmt.Errorf("cannot retrieve access key ID: %w", err)
 		}
 		secretAccessKey, err = secret.GetSecret(cfg.Credentials.SecretAccessKey, cfg.Credentials.SecretAccessKeyFile)
 		if err != nil {
-			return nil, errors.Wrap(err, "cannot retrieve secret access key")
+			return nil, fmt.Errorf("cannot retrieve secret access key: %w", err)
 		}
 	}
 
@@ -90,7 +89,7 @@ func (c *DDNSRoute53) Start(ctx context.Context) error {
 
 	jobID, err := c.cron.AddJob(c.cfg.Cli.Schedule, c)
 	if err != nil {
-		return errors.Wrap(err, "invalid schedule")
+		return fmt.Errorf("invalid schedule: %w", err)
 	}
 	c.Run()
 	c.jobID = jobID
@@ -137,10 +136,9 @@ func (c *DDNSRoute53) update() error {
 			wanLogger = log.Debug
 			log.Info().Msgf("Current WAN IPv4: %s", wanIPv4)
 		} else {
-			runErr = errors.Wrap(wanErr, "cannot retrieve WAN IPv4 address")
+			runErr = fmt.Errorf("cannot retrieve WAN IPv4 address: %w", wanErr)
 		}
-		var lookupErr *wanip.ProviderError
-		if errors.As(wanErr, &lookupErr) {
+		if lookupErr, ok := errors.AsType[*wanip.ProviderError](wanErr); ok {
 			for _, failure := range lookupErr.Failures {
 				wanLogger().Err(failure.Err).Str("provider-url", failure.URL).Msg("Cannot retrieve WAN IPv4 address")
 			}
@@ -157,10 +155,9 @@ func (c *DDNSRoute53) update() error {
 			wanLogger = log.Debug
 			log.Info().Msgf("Current WAN IPv6: %s", wanIPv6)
 		} else {
-			runErr = stderrors.Join(runErr, errors.Wrap(wanErr, "cannot retrieve WAN IPv6 address"))
+			runErr = errors.Join(runErr, fmt.Errorf("cannot retrieve WAN IPv6 address: %w", wanErr))
 		}
-		var lookupErr *wanip.ProviderError
-		if errors.As(wanErr, &lookupErr) {
+		if lookupErr, ok := errors.AsType[*wanip.ProviderError](wanErr); ok {
 			for _, failure := range lookupErr.Failures {
 				wanLogger().Err(failure.Err).Str("provider-url", failure.URL).Msg("Cannot retrieve WAN IPv6 address")
 			}
@@ -175,7 +172,7 @@ func (c *DDNSRoute53) update() error {
 
 	records, err := c.r53.ListRecords()
 	if err != nil {
-		return stderrors.Join(runErr, errors.Wrap(err, "cannot list records"))
+		return errors.Join(runErr, fmt.Errorf("cannot list records: %w", err))
 	}
 
 	var r53Changes []awsr53types.Change
@@ -224,7 +221,7 @@ func (c *DDNSRoute53) update() error {
 		time.Now().Format("2006-01-02 15:04:05"),
 	))
 	if err != nil {
-		return stderrors.Join(runErr, errors.Wrap(err, "cannot update record sets"))
+		return errors.Join(runErr, fmt.Errorf("cannot update record sets: %w", err))
 	}
 
 	log.Info().Interface("changes", resp).Msgf("%d record(s) set updated", len(r53Changes))

@@ -3,10 +3,10 @@
 package wanip
 
 import (
+	"errors"
 	"net"
 	"strings"
 
-	"github.com/pkg/errors"
 	"golang.org/x/sys/windows"
 )
 
