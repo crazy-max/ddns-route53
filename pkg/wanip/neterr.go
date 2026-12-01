@@ -1,9 +1,8 @@
 package wanip
 
 import (
+	"errors"
 	"net"
-
-	"github.com/pkg/errors"
 )
 
 var errNoSuitableAddress = errors.New("no suitable address found for interface")
@@ -15,6 +14,6 @@ func isUnavailableError(err error) bool {
 	if errors.Is(err, errNoSuitableAddress) || isUnavailableErrno(err) {
 		return true
 	}
-	var dnsErr *net.DNSError
-	return errors.As(err, &dnsErr) && isUnavailableDNSError(dnsErr)
+	dnsErr, ok := errors.AsType[*net.DNSError](err)
+	return ok && isUnavailableDNSError(dnsErr)
 }

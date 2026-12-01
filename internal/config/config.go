@@ -1,12 +1,13 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"net/url"
 
 	r53types "github.com/aws/aws-sdk-go-v2/service/route53/types"
 	"github.com/crazy-max/gonfig"
 	"github.com/go-playground/validator/v10"
-	"github.com/pkg/errors"
 	"github.com/rs/zerolog/log"
 )
 
@@ -34,10 +35,10 @@ func Load(cli Cli) (*Config, error) {
 	}
 	fileLoader := gonfig.NewFileLoader(fileConfig)
 	if found, err := fileLoader.Load(&cfg); err != nil {
-		return nil, errors.Wrap(err, "failed to decode configuration from file")
+		return nil, fmt.Errorf("failed to decode configuration from file: %w", err)
 	} else if !found {
 		if cli.Cfgfile != "" {
-			return nil, errors.Errorf("configuration file not found: %s", cli.Cfgfile)
+			return nil, fmt.Errorf("configuration file not found: %s", cli.Cfgfile)
 		}
 		log.Debug().Msg("No configuration file found")
 	} else {
@@ -48,7 +49,7 @@ func Load(cli Cli) (*Config, error) {
 		Prefix: "DDNSR53_",
 	})
 	if found, err := envLoader.Load(&cfg); err != nil {
-		return nil, errors.Wrap(err, "Failed to decode configuration from environment variables")
+		return nil, fmt.Errorf("failed to decode configuration from environment variables: %w", err)
 	} else if !found {
 		log.Debug().Msg("No DDNSR53_* environment variables defined")
 	} else {
@@ -96,13 +97,13 @@ func validateProviderURLs(family string, values []string) error {
 	for i, raw := range values {
 		u, err := url.Parse(raw)
 		if err != nil {
-			return errors.Wrapf(err, "invalid wanip.providers.%s[%d]", family, i)
+			return fmt.Errorf("invalid wanip.providers.%s[%d]: %w", family, i, err)
 		}
 		if u.Scheme != "http" && u.Scheme != "https" {
-			return errors.Errorf("invalid wanip.providers.%s[%d]: unsupported scheme %q", family, i, u.Scheme)
+			return fmt.Errorf("invalid wanip.providers.%s[%d]: unsupported scheme %q", family, i, u.Scheme)
 		}
 		if u.Host == "" {
-			return errors.Errorf("invalid wanip.providers.%s[%d]: host required", family, i)
+			return fmt.Errorf("invalid wanip.providers.%s[%d]: host required", family, i)
 		}
 	}
 	return nil

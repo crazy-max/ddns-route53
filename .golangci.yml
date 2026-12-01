@@ -38,7 +38,6 @@ linters:
         - pattern: ^context\.WithDeadline(# use context\.WithDeadline instead)?$
         - pattern: ^context\.WithTimeout(# use context\.WithTimeoutCause instead)?$
         - pattern: ^ctx\.Err(# use context\.Cause instead)?$
-        - pattern: ^fmt\.Errorf(# use errors\.Errorf instead)?$
     gocritic:
       disabled-checks:
         - "ifElseChain"

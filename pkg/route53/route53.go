@@ -2,6 +2,8 @@ package route53
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"math"
 	"net"
 	"strings"
@@ -13,7 +15,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	awsr53 "github.com/aws/aws-sdk-go-v2/service/route53"
 	awsr53types "github.com/aws/aws-sdk-go-v2/service/route53/types"
-	"github.com/pkg/errors"
 )
 
 type Client struct {
@@ -25,7 +26,7 @@ type Client struct {
 // New initializes a new route53 client
 func New(ctx context.Context, accessKey, secretKey, hostedZoneID string, maxRetries int, maxBackoffDelay time.Duration) (*Client, error) {
 	if maxRetries < 0 || maxRetries == math.MaxInt {
-		return nil, errors.Errorf("max retries must be between 0 and %d", math.MaxInt-1)
+		return nil, fmt.Errorf("max retries must be between 0 and %d", math.MaxInt-1)
 	}
 	if (accessKey == "") != (secretKey == "") {
 		return nil, errors.New("both the AWS access key ID and secret access key are required for explicit credentials")
@@ -92,7 +93,7 @@ func (r *Client) ListRecords() ([]awsr53types.ResourceRecordSet, error) {
 	for {
 		resp, err := r.client.ListResourceRecordSets(r.ctx, req)
 		if err != nil {
-			return nil, errors.Wrap(err, "failed to fetch records")
+			return nil, fmt.Errorf("failed to fetch records: %w", err)
 		}
 		records = append(records, resp.ResourceRecordSets...)
 		if !resp.IsTruncated {

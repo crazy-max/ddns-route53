@@ -225,7 +225,9 @@ func TestListRecordsWrapsFetchErrors(t *testing.T) {
 	require.Nil(t, records)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to fetch records")
-	assert.Contains(t, err.Error(), "bad request")
+	var invalidInput *awsr53types.InvalidInput
+	require.ErrorAs(t, err, &invalidInput)
+	assert.Equal(t, "bad request", invalidInput.ErrorMessage())
 }
 
 func TestUpdateSendsHostedZoneAndChangeBatch(t *testing.T) {
