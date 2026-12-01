@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	r53types "github.com/aws/aws-sdk-go-v2/service/route53/types"
 	"github.com/crazy-max/ddns-route53/v3/internal/config"
 	"github.com/crazy-max/ddns-route53/v3/internal/model"
 	"github.com/crazy-max/ddns-route53/v3/pkg/route53"
@@ -70,7 +71,6 @@ func TestNewRejectsIncompleteCredentials(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := New(t.Context(), model.Meta{}, &config.Config{
 				Credentials: &tc.credentials,
-				Route53:     &config.Route53{HostedZoneID: "ZTEST"},
 			})
 			require.ErrorContains(t, err, tc.wantErr)
 		})
@@ -79,15 +79,28 @@ func TestNewRejectsIncompleteCredentials(t *testing.T) {
 
 func TestRunLogsEachWANProviderFailure(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		ipv4     bool
-		ipv6     bool
-		fallback bool
+		name       string
+		recordType r53types.RRType
+		fallback   bool
 	}{
-		{name: "IPv4", ipv4: true},
-		{name: "IPv6", ipv6: true},
-		{name: "IPv4 fallback", ipv4: true, fallback: true},
-		{name: "IPv6 fallback", ipv6: true, fallback: true},
+		{
+			name:       "IPv4",
+			recordType: r53types.RRTypeA,
+		},
+		{
+			name:       "IPv6",
+			recordType: r53types.RRTypeAaaa,
+		},
+		{
+			name:       "IPv4 fallback",
+			recordType: r53types.RRTypeA,
+			fallback:   true,
+		},
+		{
+			name:       "IPv6 fallback",
+			recordType: r53types.RRTypeAaaa,
+			fallback:   true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var output bytes.Buffer
@@ -98,9 +111,9 @@ func TestRunLogsEachWANProviderFailure(t *testing.T) {
 			})
 
 			providers := []string{":first-provider", ":second-provider"}
-			ddns := testApp("")
+			ddns := testApp("", config.Record{Type: tc.recordType})
 			family := "IPv4"
-			if tc.ipv6 {
+			if tc.recordType == r53types.RRTypeAaaa {
 				family = "IPv6"
 			}
 			expectedLevel := "error"
@@ -108,12 +121,12 @@ func TestRunLogsEachWANProviderFailure(t *testing.T) {
 				expectedLevel = "debug"
 				ip := "203.0.113.42"
 				network, address := "tcp4", "127.0.0.1:0"
-				if tc.ipv6 {
+				if tc.recordType == r53types.RRTypeAaaa {
 					ip = "2001:db8::42"
 					network, address = "tcp6", "[::1]:0"
 				}
 				listener, err := (&net.ListenConfig{}).Listen(context.Background(), network, address)
-				if err != nil && tc.ipv6 {
+				if err != nil && tc.recordType == r53types.RRTypeAaaa {
 					t.Skipf("IPv6 loopback unavailable: %v", err)
 				}
 				require.NoError(t, err)
@@ -128,12 +141,10 @@ func TestRunLogsEachWANProviderFailure(t *testing.T) {
 				// Prevent Route53 requests after a successful WAN lookup.
 				ctx, cancel := context.WithCancelCause(context.Background())
 				t.Cleanup(func() { cancel(nil) })
-				ddns.r53, err = route53.New(ctx, "test", "test", "test", 0, 0)
+				ddns.r53, err = route53.New(ctx, "test", "test", 0, 0)
 				require.NoError(t, err)
 				cancel(nil)
 			}
-			ddns.cfg.Route53.HandleIPv4 = new(tc.ipv4)
-			ddns.cfg.Route53.HandleIPv6 = new(tc.ipv6)
 			ddns.wip = wanip.New(
 				wanip.WithIPv4Providers(providers),
 				wanip.WithIPv6Providers(providers),
@@ -207,6 +218,9 @@ func TestRunCreatesMissingAAAAWhenIPv4LookupFails(t *testing.T) {
 	var updates [][]dnsChange
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/xml")
+		if r.URL.Path != "/2013-04-01/hostedzone/ZSECOND/rrset" {
+			t.Errorf("unexpected Route 53 request: %s %s", r.Method, r.URL.Path)
+		}
 		if r.Method == http.MethodGet {
 			_, _ = io.WriteString(w, `<ListResourceRecordSetsResponse><IsTruncated>false</IsTruncated>
 				<ResourceRecordSets><ResourceRecordSet><Name>current.example.org.</Name><Type>AAAA</Type>
@@ -241,14 +255,20 @@ func TestRunCreatesMissingAAAAWhenIPv4LookupFails(t *testing.T) {
 	cfg := &config.Config{
 		Cli:         config.Cli{MaxRetries: 1},
 		Credentials: &config.Credentials{AccessKeyID: "test", SecretAccessKey: "test"},
-		Route53: &config.Route53{
-			HostedZoneID: "ZTEST",
-			HandleIPv4:   new(true),
-			HandleIPv6:   new(true),
-			RecordsSet: config.RecordsSet{
-				{Name: "v4.example.org.", Type: "A", TTL: 60},
-				{Name: "current.example.org.", Type: "AAAA", TTL: 60},
-				{Name: "new.example.org.", Type: "AAAA", TTL: 300},
+		HostedZones: []config.HostedZone{
+			{
+				ID: "ZTEST",
+				Records: []config.Record{
+					{Name: "v4.example.org.", Type: "A", TTL: 60},
+				},
+			},
+			{
+				ID: "ZSECOND",
+				Records: []config.Record{
+					{Name: "other.example.org.", Type: "A", TTL: 60},
+					{Name: "current.example.org.", Type: "AAAA", TTL: 60},
+					{Name: "new.example.org.", Type: "AAAA", TTL: 300},
+				},
 			},
 		},
 		WanIP: &config.WanIP{Providers: &config.WanIPProviders{
@@ -280,8 +300,7 @@ func TestStartRejectsInvalidScheduleBeforeLookup(t *testing.T) {
 	}))
 	defer provider.Close()
 
-	updater := testApp("invalid")
-	updater.cfg.Route53.HandleIPv4 = new(true)
+	updater := testApp("invalid", config.Record{Type: r53types.RRTypeA})
 	updater.wip = wanip.New(wanip.WithIPv4Providers([]string{provider.URL}))
 	require.ErrorContains(t, updater.Start(t.Context()), "invalid schedule")
 }
@@ -310,8 +329,7 @@ func TestStartWaitsForContextCancellation(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		updater := testApp("* * * * *")
-		updater.cfg.Route53.HandleIPv4 = new(true)
+		updater := testApp("* * * * *", config.Record{Type: r53types.RRTypeA})
 		updater.wip = wanip.New(wanip.WithIPv4Providers([]string{":unavailable"}))
 		done <- updater.Start(ctx)
 	}()
@@ -332,16 +350,13 @@ func TestStartWaitsForContextCancellation(t *testing.T) {
 	}
 }
 
-func testApp(schedule string) *DDNSRoute53 {
+func testApp(schedule string, records ...config.Record) *DDNSRoute53 {
 	return &DDNSRoute53{
 		cfg: &config.Config{
 			Cli: config.Cli{
 				Schedule: schedule,
 			},
-			Route53: &config.Route53{
-				HandleIPv4: new(false),
-				HandleIPv6: new(false),
-			},
+			HostedZones: []config.HostedZone{{ID: "ZTEST", Records: records}},
 		},
 		cron: cron.New(cron.WithParser(cron.NewParser(
 			cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor),

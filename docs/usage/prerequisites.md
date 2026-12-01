@@ -26,13 +26,16 @@ Then open the **JSON** tab and paste the following content:
                 "route53:ListResourceRecordSets"
             ],
             "Effect": "Allow",
-            "Resource": "arn:aws:route53:::hostedzone/<HOSTED_ZONE_ID>"
+            "Resource": [
+                "arn:aws:route53:::hostedzone/<HOSTED_ZONE_ID>"
+            ]
         }
     ]
 }
 ```
 
 !!! tip
+    Include one resource ARN for each zone you update.
     Replace `<HOSTED_ZONE_ID>` with your current hosted zone ID, which you can find on the
     [Route 53 Hosted Zones page](https://console.aws.amazon.com/route53/home#hosted-zones:).
 

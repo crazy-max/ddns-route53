@@ -43,27 +43,27 @@ func TestLoadFile(t *testing.T) {
 					AccessKeyID:     "ABCDEFGHIJKLMNO123456",
 					SecretAccessKey: "abcdefgh123456IJKLMN+OPQRS7890+ABCDEFGH",
 				},
-				Route53: &Route53{
-					HostedZoneID: "ABCEEFG123456789",
-					RecordsSet: RecordsSet{
-						RecordSet{
-							Name: "ddns.example.com.",
-							Type: "A",
-							TTL:  300,
-						},
-						RecordSet{
-							Name: "ddns.example.com.",
-							Type: "AAAA",
-							TTL:  300,
-						},
-						RecordSet{
-							Name: "another.example2.com.",
-							Type: "A",
-							TTL:  600,
+				HostedZones: []HostedZone{
+					{
+						ID: "ABCEEFG123456789",
+						Records: []Record{
+							{
+								Name: "ddns.example.com.",
+								Type: "A",
+								TTL:  300,
+							},
+							{
+								Name: "ddns.example.com.",
+								Type: "AAAA",
+								TTL:  300,
+							},
+							{
+								Name: "another.example2.com.",
+								Type: "A",
+								TTL:  600,
+							},
 						},
 					},
-					HandleIPv4: new(true),
-					HandleIPv6: new(true),
 				},
 				WanIP: &WanIP{
 					Providers: &WanIPProviders{
@@ -90,7 +90,7 @@ func TestLoadFile(t *testing.T) {
 func TestLoadMissingExplicitFile(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	defaultConfig := []byte("route53:\n  hostedZoneID: ZTEST\n  recordsSet: [{name: home.example.org., type: A, ttl: 60}]\n")
+	defaultConfig := []byte("hostedZones:\n- id: ZTEST\n  records: [{name: home.example.org., type: A, ttl: 60}]\n")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "ddns-route53.yml"), defaultConfig, 0o600))
 
 	missing := filepath.Join(dir, "typo.yml")
@@ -118,10 +118,10 @@ func TestLoadEnv(t *testing.T) {
 			environ: []string{
 				"DDNSR53_CREDENTIALS_ACCESSKEYIDFILE=./fixtures/run_fixture_id",
 				"DDNSR53_CREDENTIALS_SECRETACCESSKEYFILE=./fixtures/run_fixture_key",
-				"DDNSR53_ROUTE53_HOSTEDZONEID=ABCEEFG123456789",
-				"DDNSR53_ROUTE53_RECORDSSET_0_NAME=ddns.example.com.",
-				"DDNSR53_ROUTE53_RECORDSSET_0_TYPE=A",
-				"DDNSR53_ROUTE53_RECORDSSET_0_TTL=300",
+				"DDNSR53_HOSTEDZONES_0_ID=ABCEEFG123456789",
+				"DDNSR53_HOSTEDZONES_0_RECORDS_0_NAME=ddns.example.com.",
+				"DDNSR53_HOSTEDZONES_0_RECORDS_0_TYPE=A",
+				"DDNSR53_HOSTEDZONES_0_RECORDS_0_TTL=300",
 				"DDNSR53_WANIP_PROVIDERS_IPV4=https://ipv4.example.com,https://ipv4-backup.example.com",
 				"DDNSR53_WANIP_PROVIDERS_IPV6=https://ipv6.example.com,https://ipv6-backup.example.com",
 			},
@@ -130,17 +130,17 @@ func TestLoadEnv(t *testing.T) {
 					AccessKeyIDFile:     "./fixtures/run_fixture_id",
 					SecretAccessKeyFile: "./fixtures/run_fixture_key",
 				},
-				Route53: &Route53{
-					HostedZoneID: "ABCEEFG123456789",
-					RecordsSet: RecordsSet{
-						RecordSet{
-							Name: "ddns.example.com.",
-							Type: "A",
-							TTL:  300,
+				HostedZones: []HostedZone{
+					{
+						ID: "ABCEEFG123456789",
+						Records: []Record{
+							{
+								Name: "ddns.example.com.",
+								Type: "A",
+								TTL:  300,
+							},
 						},
 					},
-					HandleIPv4: new(true),
-					HandleIPv6: new(false),
 				},
 				WanIP: &WanIP{
 					Providers: &WanIPProviders{
@@ -152,12 +152,50 @@ func TestLoadEnv(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			desc: "two hosted zones",
+			environ: []string{
+				"DDNSR53_HOSTEDZONES_0_ID=ABCEEFG123456789",
+				"DDNSR53_HOSTEDZONES_0_RECORDS_0_NAME=ddns.example.com.",
+				"DDNSR53_HOSTEDZONES_0_RECORDS_0_TYPE=A",
+				"DDNSR53_HOSTEDZONES_0_RECORDS_0_TTL=300",
+				"DDNSR53_HOSTEDZONES_1_ID=987654321GFEDCBA",
+				"DDNSR53_HOSTEDZONES_1_RECORDS_0_NAME=ddns.example2.com.",
+				"DDNSR53_HOSTEDZONES_1_RECORDS_0_TYPE=A",
+				"DDNSR53_HOSTEDZONES_1_RECORDS_0_TTL=300",
+			},
+			expected: &Config{
+				HostedZones: []HostedZone{
+					{
+						ID: "ABCEEFG123456789",
+						Records: []Record{
+							{
+								Name: "ddns.example.com.",
+								Type: "A",
+								TTL:  300,
+							},
+						},
+					},
+					{
+						ID: "987654321GFEDCBA",
+						Records: []Record{
+							{
+								Name: "ddns.example2.com.",
+								Type: "A",
+								TTL:  300,
+							},
+						},
+					},
+				},
+			},
+			wantErr: false,
+		},
+		{
 			desc: "invalid wanip provider URL",
 			environ: []string{
-				"DDNSR53_ROUTE53_HOSTEDZONEID=ABCEEFG123456789",
-				"DDNSR53_ROUTE53_RECORDSSET_0_NAME=ddns.example.com.",
-				"DDNSR53_ROUTE53_RECORDSSET_0_TYPE=A",
-				"DDNSR53_ROUTE53_RECORDSSET_0_TTL=300",
+				"DDNSR53_HOSTEDZONES_0_ID=ABCEEFG123456789",
+				"DDNSR53_HOSTEDZONES_0_RECORDS_0_NAME=ddns.example.com.",
+				"DDNSR53_HOSTEDZONES_0_RECORDS_0_TYPE=A",
+				"DDNSR53_HOSTEDZONES_0_RECORDS_0_TTL=300",
 				"DDNSR53_WANIP_PROVIDERS_IPV4=mailto:test@example.com",
 			},
 			wantErr: true,
@@ -219,19 +257,21 @@ func TestValidateRoute53Requirements(t *testing.T) {
 
 		cfg := &Config{}
 		err := cfg.validate()
-		require.EqualError(t, err, "route53 configuration required")
+		require.EqualError(t, err, "empty hosted zone list")
 	})
 
 	t.Run("empty record set", func(t *testing.T) {
 		t.Parallel()
 
 		cfg := &Config{
-			Route53: &Route53{
-				HostedZoneID: "ABCEEFG123456789",
+			HostedZones: []HostedZone{
+				{
+					ID: "ABCEEFG123456789",
+				},
 			},
 		}
 		err := cfg.validate()
-		require.EqualError(t, err, "empty record set")
+		require.EqualError(t, err, "hostedZones[0].records: at least one record is required")
 	})
 }
 
@@ -252,4 +292,64 @@ func TestValidateProviderURLs(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "invalid wanip.providers.ipv6[0]")
 	})
+}
+
+func TestZoneSources(t *testing.T) {
+	const zones = `hostedZones:
+  - id: ZFIRST
+    records: [{name: home.example.org., type: A, ttl: 60}]
+  - id: ZSECOND
+    records: [{name: home.example.org., type: A, ttl: 60}]
+`
+	path := filepath.Join(t.TempDir(), "zones.yml")
+	require.NoError(t, os.WriteFile(path, []byte(zones), 0o600))
+	for _, tc := range []struct{ name, env, wantErr string }{
+		{
+			name: "shared credentials from environment",
+			env:  "DDNSR53_CREDENTIALS_ACCESSKEYID",
+		},
+		{
+			name:    "mixed zone sources",
+			env:     "DDNSR53_HOSTEDZONES_0_ID",
+			wantErr: "define zones in one source",
+		},
+		{
+			name:    "zone list environment variable with file zones",
+			env:     "DDNSR53_HOSTEDZONES",
+			wantErr: "define zones in one source",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(tc.env, "test")
+			cfg, err := Load(Cli{Cfgfile: path})
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				require.ErrorContains(t, err, tc.env+":")
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, cfg.HostedZones, 2)
+			require.Equal(t, "test", cfg.Credentials.AccessKeyID)
+		})
+	}
+}
+
+func TestDuplicateZonesAndRecords(t *testing.T) {
+	r := Record{Name: "*.example.org.", Type: "A", TTL: 60}
+	cfg := Config{HostedZones: []HostedZone{
+		{ID: "Z1", Records: []Record{r}},
+		{ID: "Z1", Records: []Record{r}},
+	}}
+	require.ErrorContains(t, cfg.validate(), "hostedZones[1].id: duplicate")
+	cfg.HostedZones[1].ID = "/hostedzone/Z1"
+	require.ErrorContains(t, cfg.validate(), "hostedZones[1].id: duplicate")
+	for _, id := range []string{"", "/hostedzone/", "other/Z1"} {
+		cfg.HostedZones[1].ID = id
+		require.ErrorContains(t, cfg.validate(), "hostedZones[1].id: expected a hosted zone ID")
+	}
+	cfg.HostedZones[1].ID = "Z2"
+	require.NoError(t, cfg.validate())
+	r.Name = "\\052.EXAMPLE.ORG"
+	cfg.HostedZones[1].Records = append(cfg.HostedZones[1].Records, r)
+	require.ErrorContains(t, cfg.validate(), "hostedZones[1].records[1]: duplicate")
 }
