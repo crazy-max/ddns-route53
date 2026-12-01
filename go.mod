@@ -1,4 +1,4 @@
-module github.com/crazy-max/ddns-route53/v2
+module github.com/crazy-max/ddns-route53/v3
 
 go 1.27.0
 
