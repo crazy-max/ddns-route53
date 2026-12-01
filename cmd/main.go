@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
-	"strings"
 	"syscall"
 	_ "time/tzdata"
 
@@ -39,7 +38,7 @@ func run() error {
 		Version: version,
 	}
 
-	meta.UserAgent = fmt.Sprintf("%s/%s go/%s %s", meta.ID, meta.Version, runtime.Version()[2:], strings.Title(runtime.GOOS)) //nolint:staticcheck // ignoring "SA1019: strings.Title is deprecated", as for our use we don't need full unicode support
+	meta.UserAgent = fmt.Sprintf("%s/%s go/%s %s", meta.ID, meta.Version, runtime.Version()[2:], runtime.GOOS)
 
 	_ = kong.Parse(&cli,
 		kong.Name(meta.ID),
@@ -74,7 +73,7 @@ func run() error {
 	}
 
 	if cause := context.Cause(ctx); cause != nil {
-		log.Warn().Msg(strings.Title(cause.Error())) //nolint:staticcheck // ignoring "SA1019: strings.Title is deprecated", as for our use we don't need full unicode support
+		log.Warn().Msg(cause.Error())
 	}
 
 	return nil
