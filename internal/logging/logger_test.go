@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/crazy-max/ddns-route53/v2/internal/config"
+	"github.com/crazy-max/ddns-route53/v3/internal/config"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/require"

@@ -11,10 +11,10 @@ import (
 	_ "time/tzdata"
 
 	"github.com/alecthomas/kong"
-	"github.com/crazy-max/ddns-route53/v2/internal/app"
-	"github.com/crazy-max/ddns-route53/v2/internal/config"
-	"github.com/crazy-max/ddns-route53/v2/internal/logging"
-	"github.com/crazy-max/ddns-route53/v2/internal/model"
+	"github.com/crazy-max/ddns-route53/v3/internal/app"
+	"github.com/crazy-max/ddns-route53/v3/internal/config"
+	"github.com/crazy-max/ddns-route53/v3/internal/logging"
+	"github.com/crazy-max/ddns-route53/v3/internal/model"
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog/log"
 )
