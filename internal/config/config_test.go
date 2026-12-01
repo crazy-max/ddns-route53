@@ -95,6 +95,7 @@ func TestLoadMissingExplicitFile(t *testing.T) {
 
 	missing := filepath.Join(dir, "typo.yml")
 	_, err := Load(Cli{Cfgfile: missing})
+	require.ErrorIs(t, err, os.ErrNotExist)
 	require.ErrorContains(t, err, missing)
 }
 

@@ -26,20 +26,22 @@ func Load(cli Cli) (*Config, error) {
 		Cli: cli,
 	}
 
-	fileConfig := gonfig.FileLoaderConfig{Filename: cli.Cfgfile}
-	if cli.Cfgfile == "" {
-		fileConfig.Finder = gonfig.Finder{
-			BasePaths:  []string{"/etc/ddns-route53/ddns-route53", "$XDG_CONFIG_HOME/ddns-route53", "$HOME/.config/ddns-route53", "./ddns-route53"},
+	fileLoader := gonfig.NewFileLoader(gonfig.FileLoaderConfig{
+		Filename:                cli.Cfgfile,
+		RequireExplicitFilename: true,
+		Finder: gonfig.Finder{
+			BasePaths: []string{
+				"/etc/ddns-route53/ddns-route53",
+				"$XDG_CONFIG_HOME/ddns-route53",
+				"$HOME/.config/ddns-route53",
+				"./ddns-route53",
+			},
 			Extensions: []string{"yaml", "yml"},
-		}
-	}
-	fileLoader := gonfig.NewFileLoader(fileConfig)
+		},
+	})
 	if found, err := fileLoader.Load(&cfg); err != nil {
-		return nil, fmt.Errorf("failed to decode configuration from file: %w", err)
+		return nil, err
 	} else if !found {
-		if cli.Cfgfile != "" {
-			return nil, fmt.Errorf("configuration file not found: %s", cli.Cfgfile)
-		}
 		log.Debug().Msg("No configuration file found")
 	} else {
 		log.Info().Msgf("Configuration loaded from file: %s", fileLoader.GetFilename())
@@ -49,7 +51,7 @@ func Load(cli Cli) (*Config, error) {
 		Prefix: "DDNSR53_",
 	})
 	if found, err := envLoader.Load(&cfg); err != nil {
-		return nil, fmt.Errorf("failed to decode configuration from environment variables: %w", err)
+		return nil, err
 	} else if !found {
 		log.Debug().Msg("No DDNSR53_* environment variables defined")
 	} else {
