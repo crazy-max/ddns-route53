@@ -50,7 +50,7 @@ func New(ctx context.Context, meta model.Meta, cfg *config.Config) (*DDNSRoute53
 		}
 	}
 
-	r53, err := route53.New(ctx, accessKeyID, secretAccessKey, cfg.Route53.HostedZoneID, cfg.Cli.MaxRetries, cfg.Cli.MaxBackoffDelay)
+	r53, err := route53.New(ctx, accessKeyID, secretAccessKey, cfg.Cli.MaxRetries, cfg.Cli.MaxBackoffDelay)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func (c *DDNSRoute53) Start(ctx context.Context) error {
 
 // Run performs a scheduled update and logs its outcome on failure.
 func (c *DDNSRoute53) Run() {
-	if err := c.update(); err == errAlreadyRunning {
+	if err := c.update(); errors.Is(err, errAlreadyRunning) {
 		log.Warn().Msg("Already running")
 	} else if err != nil {
 		log.Error().Err(err).Msg("Scheduled update failed")
@@ -128,7 +128,7 @@ func (c *DDNSRoute53) update() error {
 			c.cron.Entry(c.jobID).Next)
 	}
 
-	if *c.cfg.Route53.HandleIPv4 {
+	if c.cfg.HasRecordType(awsr53types.RRTypeA) {
 		var wanErr error
 		wanIPv4, wanErr = c.wip.IPv4()
 		wanLogger := log.Error
@@ -147,7 +147,7 @@ func (c *DDNSRoute53) update() error {
 		}
 	}
 
-	if *c.cfg.Route53.HandleIPv6 {
+	if c.cfg.HasRecordType(awsr53types.RRTypeAaaa) {
 		var wanErr error
 		wanIPv6, wanErr = c.wip.IPv6()
 		wanLogger := log.Error
@@ -170,60 +170,69 @@ func (c *DDNSRoute53) update() error {
 		return runErr
 	}
 
-	records, err := c.r53.ListRecords()
-	if err != nil {
-		return errors.Join(runErr, fmt.Errorf("cannot list records: %w", err))
+	for _, zone := range c.cfg.HostedZones {
+		if err := c.updateZone(zone, wanIPv4, wanIPv6); err != nil {
+			runErr = errors.Join(runErr, fmt.Errorf("hosted zone %s: %w", zone.ID, err))
+		}
 	}
 
-	var r53Changes []awsr53types.Change
-	for _, rs := range c.cfg.Route53.RecordsSet {
-		var recordValue *string
-		if rs.Type == awsr53types.RRTypeA {
-			if wanIPv4 == nil {
-				log.Error().Msgf("No WAN IPv4 address available to update %s record set", rs.Name)
-				continue
-			}
-			if recordCurrentIP, err := c.r53.RecordIP(records, aws.String(rs.Name), rs.Type); err == nil && wanIPv4.Equal(recordCurrentIP) {
-				log.Info().Msgf("WAN IPv4 has not changed for %s record set", rs.Name)
-				continue
-			}
-			recordValue = aws.String(wanIPv4.String())
-		} else if rs.Type == awsr53types.RRTypeAaaa {
-			if wanIPv6 == nil {
-				log.Error().Msgf("No WAN IPv6 address available to update %s record set", rs.Name)
-				continue
-			}
-			if recordCurrentIP, err := c.r53.RecordIP(records, aws.String(rs.Name), rs.Type); err == nil && wanIPv6.Equal(recordCurrentIP) {
-				log.Info().Msgf("WAN IPv6 has not changed for %s record set", rs.Name)
-				continue
-			}
-			recordValue = aws.String(wanIPv6.String())
+	return runErr
+}
+
+func (c *DDNSRoute53) updateZone(zone config.HostedZone, ipv4, ipv6 net.IP) error {
+	logger := log.With().Str("hosted-zone-id", zone.ID).Logger()
+
+	var records []awsr53types.ResourceRecordSet
+	var listed bool
+	var changes []awsr53types.Change
+
+	for _, record := range zone.Records {
+		ip := ipv4
+		if record.Type == awsr53types.RRTypeAaaa {
+			ip = ipv6
 		}
-		r53Changes = append(r53Changes, awsr53types.Change{
+		if ip == nil {
+			logger.Error().Msgf("No WAN address available to update %s record %s", record.Type, record.Name)
+			continue
+		}
+
+		if !listed {
+			var err error
+			records, err = c.r53.ListRecords(zone.ID)
+			if err != nil {
+				return fmt.Errorf("cannot list records: %w", err)
+			}
+			listed = true
+		}
+
+		current, err := c.r53.RecordIP(records, aws.String(record.Name), record.Type)
+		if err == nil && ip.Equal(current) {
+			logger.Info().Msgf("%s record %s is current", record.Type, record.Name)
+			continue
+		}
+
+		changes = append(changes, awsr53types.Change{
 			Action: awsr53types.ChangeActionUpsert,
 			ResourceRecordSet: &awsr53types.ResourceRecordSet{
-				Name:            aws.String(rs.Name),
-				Type:            rs.Type,
-				TTL:             aws.Int64(rs.TTL),
-				ResourceRecords: []awsr53types.ResourceRecord{{Value: recordValue}},
+				Name:            aws.String(record.Name),
+				Type:            record.Type,
+				TTL:             aws.Int64(record.TTL),
+				ResourceRecords: []awsr53types.ResourceRecord{{Value: aws.String(ip.String())}},
 			},
 		})
 	}
-
-	if len(r53Changes) == 0 {
-		log.Warn().Msgf("No Route53 record set to update. Skipping...")
-		return runErr
+	if len(changes) == 0 {
+		logger.Info().Msg("No Route 53 records to update")
+		return nil
 	}
 
-	resp, err := c.r53.Update(r53Changes, fmt.Sprintf("Updated by %s %s at %s",
-		c.meta.Name,
-		c.meta.Version,
-		time.Now().Format("2006-01-02 15:04:05"),
-	))
+	comment := fmt.Sprintf("Updated by %s %s at %s", c.meta.Name, c.meta.Version, time.Now().Format("2006-01-02 15:04:05"))
+
+	resp, err := c.r53.Update(zone.ID, changes, comment)
 	if err != nil {
-		return errors.Join(runErr, fmt.Errorf("cannot update record sets: %w", err))
+		return fmt.Errorf("cannot update record sets: %w", err)
 	}
 
-	log.Info().Interface("changes", resp).Msgf("%d record(s) set updated", len(r53Changes))
-	return runErr
+	logger.Info().Interface("changes", resp).Msgf("%d record(s) set updated", len(changes))
+	return nil
 }

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -69,8 +70,19 @@ func TestOneShotExitStatus(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			var healthyUpdates atomic.Int32
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
+				case strings.HasSuffix(r.URL.Path, "/ZHEALTHY/rrset"):
+					switch r.Method {
+					case http.MethodGet:
+						fmt.Fprint(w, "<ListResourceRecordSetsResponse><IsTruncated>false</IsTruncated></ListResourceRecordSetsResponse>")
+					case http.MethodPost:
+						healthyUpdates.Add(1)
+						fmt.Fprint(w, "<ChangeResourceRecordSetsResponse/>")
+					default:
+						t.Errorf("unexpected method %s", r.Method)
+					}
 				case r.URL.Path == "/first":
 					http.NotFound(w, r)
 				case r.URL.Path == "/wan":
@@ -91,15 +103,22 @@ func TestOneShotExitStatus(t *testing.T) {
 			defer srv.Close()
 			t.Setenv("AWS_ENDPOINT_URL_ROUTE_53", srv.URL)
 			path := filepath.Join(t.TempDir(), "config.yml")
-			cfg := fmt.Sprintf(`route53:
-  hostedZoneID: ZTEST
-  recordsSet: [{name: home.example.org., type: A, ttl: 60}]
+			cfg := fmt.Sprintf(`hostedZones:
+  - id: ZTEST
+    records: [{name: home.example.org., type: A, ttl: 60}]
+  - id: ZHEALTHY
+    records: [{name: other.example.net., type: A, ttl: 60}]
 wanip:
   providers: {ipv4: ["%s/first", "%s/wan"]}
 `, srv.URL, srv.URL)
 			require.NoError(t, os.WriteFile(path, []byte(cfg), 0o600))
 			cmd := exec.CommandContext(t.Context(), "ddns-route53", "--config", path, "--max-retries", "1", "--log-json", "--log-level", "error")
 			output, err := cmd.CombinedOutput()
+			if tc.wanIP != "" {
+				require.EqualValues(t, 1, healthyUpdates.Load())
+			} else {
+				require.Zero(t, healthyUpdates.Load())
+			}
 			if tc.wantError == "" {
 				require.NoError(t, err, "%s", output)
 				return
@@ -109,6 +128,7 @@ wanip:
 			require.Equal(t, 1, exitErr.ExitCode())
 			require.Contains(t, string(output), tc.wantError)
 			if tc.denyPage != 0 || tc.wantError == "cannot update record sets" {
+				require.Contains(t, string(output), "hosted zone ZTEST")
 				require.Contains(t, string(output), "AccessDenied")
 				require.Equal(t, 1, strings.Count(string(output), "\n"), "%s", output)
 			}
@@ -144,6 +164,11 @@ func testUpdateRecords(t *testing.T, run func(string)) {
 	})
 	require.NoError(t, err)
 
+	second, err := client.CreateHostedZone(ctx, &route53.CreateHostedZoneInput{
+		Name: aws.String("example.net."), CallerReference: aws.String(t.Name() + "-second"),
+	})
+	require.NoError(t, err)
+	secondID := strings.TrimPrefix(aws.ToString(second.HostedZone.Id), "/hostedzone/")
 	zoneID := strings.TrimPrefix(aws.ToString(zone.HostedZone.Id), "/hostedzone/")
 	stale := aRecord("stale.example.org.", "192.0.2.1", 60)
 	current := aRecord("current.example.org.", wanIP, 120)
@@ -158,30 +183,44 @@ func testUpdateRecords(t *testing.T, run func(string)) {
 	})
 	require.NoError(t, err)
 
+	var lookups atomic.Int32
 	wan := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		lookups.Add(1)
 		fmt.Fprint(w, wanIP)
 	}))
 	defer wan.Close()
 
-	configFile := fmt.Sprintf(`route53:
-  hostedZoneID: %s
-  recordsSet:
-    - name: current.example.org.
-      type: A
-      ttl: 300
-    - name: stale.example.org.
-      type: A
-      ttl: 300
-    - name: new.example.org.
-      type: A
-      ttl: 600
+	configFile := fmt.Sprintf(`hostedZones:
+  - id: %s
+    records:
+      - name: current.example.org.
+        type: A
+        ttl: 300
+      - name: stale.example.org.
+        type: A
+        ttl: 300
+      - name: new.example.org.
+        type: A
+        ttl: 600
+  - id: %s
+    records: [{name: new.example.net., type: A, ttl: 120}]
 wanip:
   providers:
     ipv4: ["%s"]
-`, zoneID, wan.URL)
+`, zoneID, secondID, wan.URL)
 	path := filepath.Join(t.TempDir(), "config.yml")
 	require.NoError(t, os.WriteFile(path, []byte(configFile), 0600))
 	run(path)
+	require.EqualValues(t, 1, lookups.Load())
+	other, err := client.ListResourceRecordSets(ctx, &route53.ListResourceRecordSetsInput{HostedZoneId: aws.String(secondID)})
+	require.NoError(t, err)
+	var otherRecords []types.ResourceRecordSet
+	for _, record := range other.ResourceRecordSets {
+		if record.Type == types.RRTypeA {
+			otherRecords = append(otherRecords, record)
+		}
+	}
+	require.Equal(t, []types.ResourceRecordSet{aRecord("new.example.net.", wanIP, 120)}, otherRecords)
 
 	list, err := client.ListResourceRecordSets(ctx, &route53.ListResourceRecordSetsInput{
 		HostedZoneId: aws.String(zoneID),

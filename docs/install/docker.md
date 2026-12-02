@@ -48,10 +48,10 @@ services:
       - "LOG_JSON=false"
       - "DDNSR53_CREDENTIALS_ACCESSKEYID=ABCDEFGHIJKLMNO123456"
       - "DDNSR53_CREDENTIALS_SECRETACCESSKEY=abcdefgh123456IJKLMN+OPQRS7890+ABCDEFGH"
-      - "DDNSR53_ROUTE53_HOSTEDZONEID=ABCEEFG123456789"
-      - "DDNSR53_ROUTE53_RECORDSSET_0_NAME=ddns.example.com."
-      - "DDNSR53_ROUTE53_RECORDSSET_0_TYPE=A"
-      - "DDNSR53_ROUTE53_RECORDSSET_0_TTL=300"
+      - "DDNSR53_HOSTEDZONES_0_ID=ABCEEFG123456789"
+      - "DDNSR53_HOSTEDZONES_0_RECORDS_0_NAME=ddns.example.com."
+      - "DDNSR53_HOSTEDZONES_0_RECORDS_0_TYPE=A"
+      - "DDNSR53_HOSTEDZONES_0_RECORDS_0_TTL=300"
     restart: always
 ```
 
@@ -72,10 +72,10 @@ docker run -d --name ddns-route53 \
   -e "LOG_JSON=false" \
   -e "DDNSR53_CREDENTIALS_ACCESSKEYID=ABCDEFGHIJKLMNO123456" \
   -e "DDNSR53_CREDENTIALS_SECRETACCESSKEY=abcdefgh123456IJKLMN+OPQRS7890+ABCDEFGH" \
-  -e "DDNSR53_ROUTE53_HOSTEDZONEID=ABCEEFG123456789" \
-  -e "DDNSR53_ROUTE53_RECORDSSET_0_NAME=ddns.example.com." \
-  -e "DDNSR53_ROUTE53_RECORDSSET_0_TYPE=A" \
-  -e "DDNSR53_ROUTE53_RECORDSSET_0_TTL=300" \
+  -e "DDNSR53_HOSTEDZONES_0_ID=ABCEEFG123456789" \
+  -e "DDNSR53_HOSTEDZONES_0_RECORDS_0_NAME=ddns.example.com." \
+  -e "DDNSR53_HOSTEDZONES_0_RECORDS_0_TYPE=A" \
+  -e "DDNSR53_HOSTEDZONES_0_RECORDS_0_TTL=300" \
   crazymax/ddns-route53:latest
 ```
 
@@ -95,12 +95,12 @@ credentials:
   accessKeyID: "ABCDEFGHIJKLMNO123456"
   secretAccessKey: "abcdefgh123456IJKLMN+OPQRS7890+ABCDEFGH"
 
-route53:
-  hostedZoneID: "ABCEEFG123456789"
-  recordsSet:
-    - name: "ddns.example.com."
-      type: "A"
-      ttl: 300
+hostedZones:
+  - id: "ABCEEFG123456789"
+    records:
+      - name: "ddns.example.com."
+        type: "A"
+        ttl: 300
 ```
 
 Then update your Compose configuration:
