@@ -10,13 +10,13 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsr53types "github.com/aws/aws-sdk-go-v2/service/route53/types"
+	"github.com/crazy-max/cron/v3"
 	"github.com/crazy-max/ddns-route53/v3/internal/config"
 	"github.com/crazy-max/ddns-route53/v3/internal/model"
 	"github.com/crazy-max/ddns-route53/v3/internal/secret"
 	"github.com/crazy-max/ddns-route53/v3/pkg/route53"
 	"github.com/crazy-max/ddns-route53/v3/pkg/wanip"
 	"github.com/dromara/carbon/v2"
-	"github.com/robfig/cron/v3"
 	"github.com/rs/zerolog/log"
 )
 

@@ -42,7 +42,7 @@ The following environment variables can be used instead:
 | Name                | Default | Description                                                                                                     |
 |---------------------|---------|-----------------------------------------------------------------------------------------------------------------|
 | `CONFIG`            |         | ddns-route53 configuration file                                                                                 |
-| `SCHEDULE`          |         | [CRON expression](https://godoc.org/github.com/robfig/cron#hdr-CRON_Expression_Format) to schedule ddns-route53 |
+| `SCHEDULE`          |         | [CRON expression](https://pkg.go.dev/github.com/crazy-max/cron/v3#hdr-Schedule_expressions) to schedule updates |
 | `IFNAME`            |         | Network interface name to be used for WAN IP retrieval. Leave empty to use the default one                      |
 | `MAX_RETRIES`       | `3`     | Number of retries in case of WAN IP retrieval and AWS request failure                                           |
 | `MAX_BACKOFF_DELAY` | `5s`    | Max back off delay that is allowed to occur between retrying a failed AWS request                               |
