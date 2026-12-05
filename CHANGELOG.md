@@ -1,5 +1,38 @@
 # Changelog
 
+## 3.0.0 (2026/12/05)
+
+:warning: See **[Migration notes](https://crazymax.dev/ddns-route53/migration/v2-to-v3/)** in the documentation for breaking changes.
+
+* Support multiple hosted zones by @crazy-max in #1511
+* Prevent debug logs from exposing configured AWS credentials by @crazy-max in #1503
+* Reject incomplete explicit AWS credentials at startup by @crazy-max in #1505
+* Fail startup when an explicitly requested config file is missing by @crazy-max in #1504
+* Validate the cron schedule before the first DNS update by @crazy-max in #1499
+* Return a nonzero exit status when a one-shot update fails by @crazy-max in #1498
+* Stop DNS updates when Route 53 record listing fails by @crazy-max in #1501
+* Avoid redundant DNS updates for equivalent Route 53 record names by @crazy-max in #1502
+* Honor `--max-retries` for requests by @crazy-max in #1500
+* Limit each WAN IP provider lookup to 30 seconds by @crazy-max in #1497
+* Skip link-local IPv6 source addresses for WAN IP lookups by @crazy-max in #1494
+* Add `freebsd/arm64` artifacts and `linux/riscv64` and `linux/s390x` images by @crazy-max in #1490
+* Drop `386` artifacts and images and `linux/arm/v5` artifacts by @crazy-max in #1490
+* Go 1.27 by @crazy-max in #1488
+* Alpine Linux 3.24 in #1481
+* MkDocs Material 9.8.2 in #1484
+* Bump github.com/alecthomas/kong to 1.17.0 in #1476
+* Bump github.com/aws/aws-sdk-go-v2 dependencies in #1475 #1496 #1513
+    * github.com/aws/aws-sdk-go-v2 to 1.48.2
+    * github.com/aws/aws-sdk-go-v2/config to 1.33.23
+    * github.com/aws/aws-sdk-go-v2/credentials to 1.21.5
+    * github.com/aws/aws-sdk-go-v2/service/route53 to 1.73.2
+* Bump github.com/crazy-max/gonfig to 0.11.0 in #1477 #1510
+* Bump github.com/dromara/carbon/v2 to 2.7.2 in #1479
+* Bump github.com/go-playground/validator/v10 to 10.30.6 in #1471
+* Bump golang.org/x/sys to 0.50.0 in #1486
+
+**Full Changelog**: [`v2.16.1...v3.0.0`](https://github.com/crazy-max/ddns-route53/compare/v2.16.1...v3.0.0)
+
 ## 2.16.1 (2026/10/23)
 
 This release is built with Go 1.26.10 to address [CVE-2026-111943](https://go.dev/issue/82345).
@@ -299,7 +332,7 @@ There are no functional changes in ddns-route53 itself compared to v2.16.0.
 
 ## 2.0.0 (2020/07/22)
 
-:warning: See **Migration notes** in the documentation for breaking changes.
+:warning: See **[Migration notes](https://crazymax.dev/ddns-route53/migration/v1-to-v2/)** in the documentation for breaking changes.
 
 * Configuration transposed into environment variables
 * `AWS_HOSTED_ZONE_ID` env var renamed `DDNSR53_ROUTE53_HOSTEDZONEID`
