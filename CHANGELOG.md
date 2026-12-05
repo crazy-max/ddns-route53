@@ -15,6 +15,7 @@
 * Honor `--max-retries` for requests by @crazy-max in #1500
 * Limit each WAN IP provider lookup to 30 seconds by @crazy-max in #1497
 * Skip link-local IPv6 source addresses for WAN IP lookups by @crazy-max in #1494
+* Images and artifacts are now built and signed using [Docker Github Builder](https://github.com/docker/github-builder) by @crazy-max in #1506
 * Add `freebsd/arm64` artifacts and `linux/riscv64` and `linux/s390x` images by @crazy-max in #1490
 * Drop `386` artifacts and images and `linux/arm/v5` artifacts by @crazy-max in #1490
 * Go 1.27 by @crazy-max in #1488
