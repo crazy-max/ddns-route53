@@ -1,3 +1,12 @@
+# v1.74.0 (2026-12-09)
+
+* **Feature**: Build the legacy endpoint partition tables and region regular expressions lazily on first use instead of at package initialization, which reduces startup allocations and binary size.
+
+# v1.73.4 (2026-12-08)
+
+* **Dependency Update**: Update to smithy-go v1.29.0.
+* **Dependency Update**: Updated to the latest SDK module versions
+
 # v1.73.3 (2026-12-01)
 
 * **Dependency Update**: Updated to the latest SDK module versions
