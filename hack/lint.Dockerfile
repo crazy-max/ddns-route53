@@ -6,7 +6,7 @@ ARG XX_VERSION="1.10.0"
 # renovate: datasource=docker depName=alpine versioning=docker
 ARG ALPINE_VERSION="3.24"
 # renovate: datasource=github-releases depName=golangci/golangci-lint
-ARG GOLANGCI_LINT_VERSION="v2.15.0"
+ARG GOLANGCI_LINT_VERSION="v2.16.0"
 ARG GOLANGCI_FROM_SOURCE="true"
 # renovate: datasource=github-releases depName=crazy-max/gopls-analyzers
 ARG GOPLS_ANALYZERS_VERSION="v0.3.0"
